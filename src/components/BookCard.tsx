@@ -3,6 +3,11 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { BookDto } from '@/api/types';
+import { useDownloadStore } from '@/downloads/downloadManager';
+import {
+  isBookFullyDownloaded,
+  resolveBookCoverSource,
+} from '@/downloads/localFirst';
 import { useKomgaClient } from '@/hooks/useKomgaQueries';
 import { colors } from '@/theme/colors';
 import { AuthenticatedImage } from './AuthenticatedImage';
@@ -21,6 +26,8 @@ export function BookCard({
   showSeriesTitle = true,
 }: BookCardProps) {
   const client = useKomgaClient();
+  const downloaded = useDownloadStore((s) => s.books[book.id] ?? null);
+  const isDownloaded = isBookFullyDownloaded(downloaded);
   const totalPages = Math.max(1, book.media?.pagesCount || 1);
   const progress = book.readProgress;
   const isCompleted = Boolean(progress?.completed);
@@ -46,10 +53,16 @@ export function BookCard({
     >
       <View style={[styles.coverWrap, { width, height: imageHeight }]}>
         <AuthenticatedImage
-          source={client?.getBookThumbnail(book.id)}
+          source={resolveBookCoverSource(client, book.id, downloaded)}
           style={styles.cover}
           contentFit="cover"
         />
+
+        {isDownloaded ? (
+          <View style={styles.offlineBadge}>
+            <Ionicons name="arrow-down" size={11} color={colors.textOnPrimary} />
+          </View>
+        ) : null}
 
         {isCompleted ? (
           <View style={styles.completedBadge}>
@@ -132,6 +145,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     borderWidth: 1.5,
     borderColor: colors.background,
+  },
+  offlineBadge: {
+    position: 'absolute',
+    top: 7,
+    left: 7,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(13,15,20,0.45)',
   },
   pagePill: {
     position: 'absolute',

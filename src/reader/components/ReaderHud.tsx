@@ -13,12 +13,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { KomgaClient } from '@/api/komgaClient';
 import { SyncStatusBadge } from '@/components/SyncStatusBadge';
+import {
+  isBookFullyDownloaded,
+  resolvePageThumbnailSource,
+} from '@/downloads/localFirst';
+import type { DownloadedBookRecord } from '@/downloads/types';
 import type { SyncConflict } from '@/sync/conflictResolver';
 import { colors } from '@/theme/colors';
 
 interface ReaderHudProps {
   visible: boolean;
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   title: string;
   seriesTitle: string;
@@ -28,6 +33,7 @@ interface ReaderHudProps {
   hasPreviousBook: boolean;
   hasNextBook: boolean;
   conflict: SyncConflict | null;
+  downloadedBook?: DownloadedBookRecord | null;
   onBack: () => void;
   onOpenSettings: () => void;
   onSeekPage: (pageNumber: number) => void;
@@ -42,13 +48,15 @@ function PageScrubber({
   currentPage,
   totalPages,
   isRtl,
+  downloadedBook,
   onSeekPage,
 }: {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   currentPage: number;
   totalPages: number;
   isRtl: boolean;
+  downloadedBook?: DownloadedBookRecord | null;
   onSeekPage: (page: number) => void;
 }) {
   const [trackWidth, setTrackWidth] = useState(0);
@@ -91,7 +99,9 @@ function PageScrubber({
     })
   ).current;
 
-  const thumbSource = dragPage ? client.getBookPageThumbnail(bookId, dragPage) : null;
+  const thumbSource = dragPage
+    ? resolvePageThumbnailSource(client, bookId, dragPage, downloadedBook)
+    : null;
 
   return (
     <View style={styles.scrubberWrap}>
@@ -159,6 +169,7 @@ export function ReaderHud({
   hasPreviousBook,
   hasNextBook,
   conflict,
+  downloadedBook,
   onBack,
   onOpenSettings,
   onSeekPage,
@@ -262,6 +273,7 @@ export function ReaderHud({
               currentPage={currentPage}
               totalPages={totalPages}
               isRtl={isRtl}
+              downloadedBook={downloadedBook}
               onSeekPage={onSeekPage}
             />
 
@@ -283,6 +295,9 @@ export function ReaderHud({
             <Text style={styles.pageCounter}>
               {currentPage} / {Math.max(1, totalPages)}
             </Text>
+            {isBookFullyDownloaded(downloadedBook) ? (
+              <Text style={styles.localTag}>Paikallinen</Text>
+            ) : null}
             {isRtl ? <Text style={styles.rtlTag}>RTL (Manga)</Text> : null}
           </View>
         </View>
@@ -423,6 +438,11 @@ const styles = StyleSheet.create({
     color: colors.primaryLight,
     fontSize: 11,
     fontWeight: '600',
+  },
+  localTag: {
+    color: colors.success,
+    fontSize: 11,
+    fontWeight: '700',
   },
   conflictBanner: {
     position: 'absolute',

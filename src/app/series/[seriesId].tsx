@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import {
+  Alert,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -12,7 +14,11 @@ import {
 
 import type { BookDto } from '@/api/types';
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
+import { DownloadButton } from '@/components/DownloadButton';
 import { ErrorView, LoadingView } from '@/components/StateViews';
+import { useDownloadStore } from '@/downloads/downloadManager';
+import { downloadManager } from '@/downloads/downloadService';
+import { isBookFullyDownloaded } from '@/downloads/localFirst';
 import {
   useKomgaClient,
   useSeries,
@@ -45,6 +51,40 @@ export default function SeriesDetailScreen() {
   const series = seriesQuery.data;
   const books = booksQuery.data?.content ?? [];
   const resumeBook = useMemo(() => pickResumeBook(books), [books]);
+  const downloadedMap = useDownloadStore((s) => s.books);
+  const downloadedCountInSeries = useMemo(
+    () => books.filter((b) => isBookFullyDownloaded(downloadedMap[b.id])).length,
+    [books, downloadedMap]
+  );
+  const allSeriesDownloaded =
+    books.length > 0 && downloadedCountInSeries >= books.length;
+
+  const handleDownloadSeries = () => {
+    if (Platform.OS === 'web') {
+      Alert.alert(
+        'Offline-lataus',
+        'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+      );
+      return;
+    }
+    if (!series) return;
+    if (allSeriesDownloaded) {
+      Alert.alert(
+        'Poista ladatut kirjat',
+        `Haluatko poistaa kaikki ${books.length} ladattua kirjaa tästä sarjasta?`,
+        [
+          { text: 'Peruuta', style: 'cancel' },
+          {
+            text: 'Poista',
+            style: 'destructive',
+            onPress: () => void downloadManager.deleteSeries(series.id),
+          },
+        ]
+      );
+      return;
+    }
+    void downloadManager.enqueueBooks(books, series.metadata?.readingDirection);
+  };
 
   const invalidateSeries = async () => {
     await Promise.all([
@@ -163,6 +203,16 @@ export default function SeriesDetailScreen() {
               ) : null}
               <Pressable
                 style={styles.iconActionBtn}
+                onPress={handleDownloadSeries}
+              >
+                <Ionicons
+                  name={allSeriesDownloaded ? 'cloud-done' : 'cloud-download-outline'}
+                  size={20}
+                  color={allSeriesDownloaded ? colors.success : colors.primaryLight}
+                />
+              </Pressable>
+              <Pressable
+                style={styles.iconActionBtn}
                 onPress={() => void handleMarkAll(true)}
               >
                 <Ionicons name="checkmark-done-outline" size={20} color={colors.success} />
@@ -218,6 +268,10 @@ export default function SeriesDetailScreen() {
                   </View>
                 ) : null}
               </View>
+              <DownloadButton
+                book={item}
+                seriesReadingDirection={series.metadata?.readingDirection}
+              />
               <Ionicons
                 name={completed ? 'checkmark-circle' : 'chevron-forward'}
                 size={20}

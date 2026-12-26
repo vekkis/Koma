@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/auth/authStore';
 import { LoadingView } from '@/components/StateViews';
+import { downloadManager } from '@/downloads/downloadService';
 import { progressSyncManager, queryClient } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
 
@@ -19,9 +20,10 @@ function AppShell() {
   const credentials = useAuthStore((state) => state.credentials);
   const hydrate = useAuthStore((state) => state.hydrate);
 
-  // Hydrate auth credentials and offline sync queue on launch
+  // Hydrate auth credentials, offline sync queue, and local downloads on launch
   useEffect(() => {
     void hydrate();
+    void downloadManager.hydrate();
     void progressSyncManager.hydrate().then(() => {
       void progressSyncManager.flushAllPending();
     });

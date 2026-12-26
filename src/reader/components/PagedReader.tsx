@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 
 import type { KomgaClient } from '@/api/komgaClient';
+import type { DownloadedBookRecord } from '@/downloads/types';
 import {
   type ReaderSpread,
   findSpreadIndexForPage,
@@ -21,7 +22,7 @@ export interface PagedReaderHandle {
 }
 
 interface PagedReaderProps {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   spreads: ReaderSpread[];
   initialPage: number;
@@ -30,6 +31,7 @@ interface PagedReaderProps {
   height: number;
   fitMode: FitMode;
   isDarkTheme: boolean;
+  downloadedBook?: DownloadedBookRecord | null;
   onSpreadChange: (spread: ReaderSpread, spreadIndex: number) => void;
   onTap: (x: number, y: number) => void;
   onReachedEnd?: () => void;
@@ -52,6 +54,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
       height,
       fitMode,
       isDarkTheme,
+      downloadedBook,
       onSpreadChange,
       onTap,
       onReachedEnd,
@@ -178,6 +181,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
             height={height}
             fitMode={fitMode}
             isDarkTheme={isDarkTheme}
+            downloadedBook={downloadedBook}
             onTap={onTap}
             onZoomChange={(zoomed) => setScrollEnabled(!zoomed)}
           />

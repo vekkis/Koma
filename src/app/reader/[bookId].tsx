@@ -13,6 +13,8 @@ import {
 
 import type { BookDto } from '@/api/types';
 import { ErrorView, LoadingView } from '@/components/StateViews';
+import { useDownloadStore } from '@/downloads/downloadManager';
+import { isBookFullyDownloaded } from '@/downloads/localFirst';
 import {
   useBook,
   useBookPages,
@@ -58,6 +60,10 @@ export default function ReaderScreen() {
   const seriesQuery = useSeries(bookQuery.data?.seriesId);
 
   const settings = useSettingsStore();
+  const downloadedBook = useDownloadStore((s) =>
+    bookId ? s.books[bookId] ?? null : null
+  );
+  const isLocalBook = isBookFullyDownloaded(downloadedBook);
   const activeConflict = useSyncStore((s) =>
     bookId ? s.conflicts[bookId] ?? null : null
   );
@@ -74,8 +80,11 @@ export default function ReaderScreen() {
   const currentPageRef = useRef<number>(1);
   const initializedBookRef = useRef<string | null>(null);
 
-  const book = bookQuery.data;
-  const pages = pagesQuery.data ?? [];
+  const book = bookQuery.data ?? downloadedBook?.bookSnapshot ?? undefined;
+  const pages =
+    pagesQuery.data && pagesQuery.data.length > 0
+      ? pagesQuery.data
+      : downloadedBook?.pagesSnapshot ?? [];
   const totalPages = pages.length || book?.media?.pagesCount || 0;
 
   // Reset page state when switching directly to a sibling book
@@ -89,9 +98,15 @@ export default function ReaderScreen() {
       resolveEffectiveReaderPrefs(
         settings,
         book?.seriesId,
-        seriesQuery.data?.metadata?.readingDirection
+        seriesQuery.data?.metadata?.readingDirection ??
+          downloadedBook?.seriesReadingDirection
       ),
-    [settings, book?.seriesId, seriesQuery.data?.metadata?.readingDirection]
+    [
+      settings,
+      book?.seriesId,
+      seriesQuery.data?.metadata?.readingDirection,
+      downloadedBook?.seriesReadingDirection,
+    ]
   );
 
   const isTabletLandscape = width > height && width >= 768;
@@ -229,9 +244,9 @@ export default function ReaderScreen() {
     setCurrentPage(startPage);
   }, [book, bookId]);
 
-  // Prefetch surrounding pages whenever currentPage changes
+  // Prefetch surrounding pages only when NOT fully downloaded locally
   useEffect(() => {
-    if (!client || !bookId || !currentPage || totalPages <= 0) return;
+    if (!client || !bookId || !currentPage || totalPages <= 0 || isLocalBook) return;
     void prefetchSurroundingPages({
       client,
       bookId,
@@ -245,6 +260,7 @@ export default function ReaderScreen() {
     bookId,
     currentPage,
     totalPages,
+    isLocalBook,
     settings.prefetchWifiCount,
     settings.prefetchCellularCount,
   ]);
@@ -349,7 +365,11 @@ export default function ReaderScreen() {
     }
   };
 
-  if (!client || bookQuery.isLoading || pagesQuery.isLoading || currentPage === null) {
+  const hasLocalData = Boolean(book && pages.length > 0);
+  if (
+    !hasLocalData &&
+    (bookQuery.isLoading || pagesQuery.isLoading || currentPage === null)
+  ) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
@@ -358,7 +378,16 @@ export default function ReaderScreen() {
     );
   }
 
-  if (bookQuery.isError || pagesQuery.isError || !book || pages.length === 0) {
+  if (currentPage === null) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
+        <LoadingView label="Avataan kirjaa…" />
+      </View>
+    );
+  }
+
+  if (!hasLocalData || !book) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <StatusBar style="light" />
@@ -391,6 +420,7 @@ export default function ReaderScreen() {
           width={width}
           height={height}
           isDarkTheme={theme.isDark}
+          downloadedBook={downloadedBook}
           onPageChange={reportPageProgress}
           onTap={handleTap}
         />
@@ -406,6 +436,7 @@ export default function ReaderScreen() {
           height={height}
           fitMode={effectivePrefs.fitMode}
           isDarkTheme={theme.isDark}
+          downloadedBook={downloadedBook}
           onSpreadChange={handleSpreadChange}
           onTap={handleTap}
           onReachedEnd={() => {
@@ -439,6 +470,7 @@ export default function ReaderScreen() {
         hasPreviousBook={Boolean(prevBook)}
         hasNextBook={Boolean(nextBook)}
         conflict={activeConflict}
+        downloadedBook={downloadedBook}
         onBack={() => void handleBack()}
         onOpenSettings={() => setSettingsOpen(true)}
         onSeekPage={handleSeekPage}

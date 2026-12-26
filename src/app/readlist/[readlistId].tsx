@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import {
+  Alert,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -11,7 +13,9 @@ import {
 } from 'react-native';
 
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
+import { DownloadButton } from '@/components/DownloadButton';
 import { EmptyState, ErrorView, LoadingView } from '@/components/StateViews';
+import { downloadManager } from '@/downloads/downloadService';
 import {
   useKomgaClient,
   useReadList,
@@ -85,15 +89,36 @@ export default function ReadListDetailScreen() {
                 <Text style={styles.summary}>{readList.summary}</Text>
               ) : null}
               {nextBook ? (
-                <Pressable
-                  style={styles.resumeBtn}
-                  onPress={() =>
-                    router.push(`/reader/${nextBook.id}?readlistId=${readlistId}`)
-                  }
-                >
-                  <Ionicons name="play" size={18} color={colors.textOnPrimary} />
-                  <Text style={styles.resumeText}>Jatka lukulistaa</Text>
-                </Pressable>
+                <View style={styles.actionsRow}>
+                  <Pressable
+                    style={styles.resumeBtn}
+                    onPress={() =>
+                      router.push(`/reader/${nextBook.id}?readlistId=${readlistId}`)
+                    }
+                  >
+                    <Ionicons name="play" size={18} color={colors.textOnPrimary} />
+                    <Text style={styles.resumeText}>Jatka lukulistaa</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.downloadListBtn}
+                    onPress={() => {
+                      if (Platform.OS === 'web') {
+                        Alert.alert(
+                          'Offline-lataus',
+                          'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+                        );
+                        return;
+                      }
+                      void downloadManager.enqueueBooks(books);
+                    }}
+                  >
+                    <Ionicons
+                      name="cloud-download-outline"
+                      size={20}
+                      color={colors.primaryLight}
+                    />
+                  </Pressable>
+                </View>
               ) : null}
             </View>
           }
@@ -128,6 +153,7 @@ export default function ReadListDetailScreen() {
                         : `${pages} sivua`}
                   </Text>
                 </View>
+                <DownloadButton book={item} />
                 <Ionicons
                   name={completed ? 'checkmark-circle' : 'chevron-forward'}
                   size={20}
@@ -156,7 +182,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   resumeBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -164,6 +195,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 13,
+  },
+  downloadListBtn: {
+    width: 48,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   resumeText: {
     color: colors.textOnPrimary,

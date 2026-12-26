@@ -25,6 +25,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { KomgaClient } from '@/api/komgaClient';
 import type { PageDto } from '@/api/types';
+import { resolvePageImageSource } from '@/downloads/localFirst';
+import type { DownloadedBookRecord } from '@/downloads/types';
 import type { ReaderSpread } from '@/reader/spreadEngine';
 import type { FitMode } from '@/store/settingsStore';
 import { colors } from '@/theme/colors';
@@ -34,13 +36,14 @@ const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.2;
 
 interface ZoomablePageProps {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   spread: ReaderSpread;
   width: number;
   height: number;
   fitMode: FitMode;
   isDarkTheme: boolean;
+  downloadedBook?: DownloadedBookRecord | null;
   onTap: (x: number, y: number) => void;
   onZoomChange?: (isZoomed: boolean) => void;
 }
@@ -74,8 +77,9 @@ function PageImageTile({
   isDouble,
   isDarkTheme,
   alignSide,
+  downloadedBook,
 }: {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   page: PageDto;
   tileWidth: number;
@@ -84,13 +88,19 @@ function PageImageTile({
   isDouble: boolean;
   isDarkTheme: boolean;
   alignSide: 'center' | 'left' | 'right';
+  downloadedBook?: DownloadedBookRecord | null;
 }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
-  const source = client.getBookPageImage(bookId, page.number);
-  const uri = retrySeed > 0 ? `${source.uri}?retry=${retrySeed}` : source.uri;
+  const source = resolvePageImageSource(client, bookId, page.number, downloadedBook);
+  const isLocal = Boolean(source && downloadedBook?.pageUris?.[page.number]);
+  const uri = !source
+    ? ''
+    : !isLocal && retrySeed > 0
+      ? `${source.uri}?retry=${retrySeed}`
+      : source.uri;
 
   // In width-fit mode for single pages, preserve natural aspect ratio and center vertically
   const hasDims = Boolean(page.width && page.height && page.width > 0 && page.height > 0);
@@ -141,8 +151,8 @@ function PageImageTile({
       ) : (
         <>
           <Image
-            key={`${bookId}-${page.number}-${retrySeed}`}
-            source={{ uri, headers: source.headers }}
+            key={`${bookId}-${page.number}-${retrySeed}-${isLocal ? 'l' : 'r'}`}
+            source={{ uri, headers: source?.headers }}
             style={{ width: imgWidth, height: imgHeight }}
             contentFit={isWidthFitSingle ? 'contain' : getContentFit(fitMode, isDouble)}
             contentPosition={contentPosition}
@@ -178,6 +188,7 @@ export function ZoomablePage({
   height,
   fitMode,
   isDarkTheme,
+  downloadedBook,
   onTap,
   onZoomChange,
 }: ZoomablePageProps) {
@@ -328,6 +339,7 @@ export function ZoomablePage({
               isDouble={isDouble}
               isDarkTheme={isDarkTheme}
               alignSide={!isDouble ? 'center' : idx === 0 ? 'right' : 'left'}
+              downloadedBook={downloadedBook}
             />
           ))}
         </Animated.View>

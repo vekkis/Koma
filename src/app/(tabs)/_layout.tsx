@@ -9,7 +9,13 @@ import { colors } from '@/theme/colors';
 
 interface NavItem {
   name: string;
-  href: '/(tabs)' | '/(tabs)/libraries' | '/(tabs)/collections' | '/(tabs)/search' | '/(tabs)/settings';
+  href:
+    | '/(tabs)'
+    | '/(tabs)/libraries'
+    | '/(tabs)/downloads'
+    | '/(tabs)/collections'
+    | '/(tabs)/search'
+    | '/(tabs)/settings';
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
@@ -32,6 +38,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: 'library-outline',
     activeIcon: 'library',
     match: (p) => p.startsWith('/libraries'),
+  },
+  {
+    name: 'downloads',
+    href: '/(tabs)/downloads',
+    label: 'Ladatut',
+    icon: 'cloud-download-outline',
+    activeIcon: 'cloud-download',
+    match: (p) => p.startsWith('/downloads'),
   },
   {
     name: 'collections',
@@ -125,7 +139,7 @@ export default function TabsLayout() {
             },
         tabBarActiveTintColor: colors.primaryLight,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
       }}
     >
       <Tabs.Screen
@@ -144,6 +158,19 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'library' : 'library-outline'}
+              size={22}
+              color={typeof color === 'string' ? color : colors.primaryLight}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="downloads"
+        options={{
+          title: 'Ladatut',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'cloud-download' : 'cloud-download-outline'}
               size={22}
               color={typeof color === 'string' ? color : colors.primaryLight}
             />

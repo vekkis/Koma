@@ -22,3 +22,46 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(async () => undefined),
   deleteItemAsync: jest.fn(async () => undefined),
 }));
+
+jest.mock('expo-file-system', () => {
+  class MockFile {
+    uri: string;
+    exists = false;
+    size = 0;
+    constructor(...parts: Array<string | { uri: string }>) {
+      this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
+    }
+    create() {
+      this.exists = true;
+    }
+    async write() {
+      this.exists = true;
+    }
+    delete() {
+      this.exists = false;
+      this.size = 0;
+    }
+    static async downloadFileAsync(_url: string, dest: MockFile) {
+      dest.exists = true;
+      return dest;
+    }
+  }
+  class MockDirectory {
+    uri: string;
+    exists = false;
+    constructor(...parts: Array<string | { uri: string }>) {
+      this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
+    }
+    create() {
+      this.exists = true;
+    }
+    delete() {
+      this.exists = false;
+    }
+  }
+  return {
+    Paths: { document: { uri: 'file:///mock-docs' }, cache: { uri: 'file:///mock-cache' } },
+    File: MockFile,
+    Directory: MockDirectory,
+  };
+});

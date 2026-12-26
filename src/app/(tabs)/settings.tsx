@@ -15,6 +15,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/auth/authStore';
 import { SyncStatusBadge } from '@/components/SyncStatusBadge';
+import { useDownloadStore } from '@/downloads/downloadManager';
+import { downloadManager } from '@/downloads/downloadService';
+import { formatBytes } from '@/downloads/localFirst';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import { type FitMode, type SpreadMode, useSettingsStore } from '@/store/settingsStore';
@@ -62,6 +65,8 @@ export default function SettingsScreen() {
 
   const settings = useSettingsStore();
   const syncStatus = useSyncStore();
+  const downloadCount = useDownloadStore((s) => s.completedCount);
+  const downloadBytes = useDownloadStore((s) => s.totalBytes);
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
 
   const handleSyncNow = async () => {
@@ -254,6 +259,46 @@ export default function SettingsScreen() {
           </Text>
         </Pressable>
         {cacheMessage ? <Text style={styles.successText}>{cacheMessage}</Text> : null}
+      </View>
+
+      {/* Offline downloads */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Offline-lataukset</Text>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Ladatut kirjat</Text>
+          <Text style={styles.infoValue}>
+            {downloadCount} ({formatBytes(downloadBytes)})
+          </Text>
+        </View>
+        <Pressable
+          style={styles.secondaryBtn}
+          onPress={() => router.push('/(tabs)/downloads')}
+        >
+          <Ionicons name="cloud-done-outline" size={18} color={colors.primaryLight} />
+          <Text style={styles.secondaryBtnText}>Hallitse ladattuja kirjoja</Text>
+        </Pressable>
+        {downloadCount > 0 ? (
+          <Pressable
+            style={styles.logoutBtn}
+            onPress={() => {
+              Alert.alert(
+                'Poista kaikki ladatut kirjat',
+                `Poistetaan ${downloadCount} kirjaa (${formatBytes(downloadBytes)}) laitteen muistista?`,
+                [
+                  { text: 'Peruuta', style: 'cancel' },
+                  {
+                    text: 'Poista kaikki',
+                    style: 'destructive',
+                    onPress: () => void downloadManager.clearAllDownloads(),
+                  },
+                ]
+              );
+            }}
+          >
+            <Ionicons name="trash-outline" size={18} color={colors.danger} />
+            <Text style={styles.logoutText}>Poista kaikki ladatut kirjat</Text>
+          </Pressable>
+        ) : null}
       </View>
     </ScrollView>
   );

@@ -24,6 +24,8 @@ interface WebtoonViewToken {
 
 import type { KomgaClient } from '@/api/komgaClient';
 import type { PageDto } from '@/api/types';
+import { resolvePageImageSource } from '@/downloads/localFirst';
+import type { DownloadedBookRecord } from '@/downloads/types';
 import { colors } from '@/theme/colors';
 
 export interface WebtoonReaderHandle {
@@ -32,13 +34,14 @@ export interface WebtoonReaderHandle {
 }
 
 interface WebtoonReaderProps {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   pages: PageDto[];
   initialPage: number;
   width: number;
   height: number;
   isDarkTheme: boolean;
+  downloadedBook?: DownloadedBookRecord | null;
   onPageChange: (pageNumber: number) => void;
   onTap: (x: number, y: number) => void;
 }
@@ -55,22 +58,29 @@ function WebtoonPageRow({
   rowWidth,
   rowHeight,
   isDarkTheme,
+  downloadedBook,
   onTap,
 }: {
-  client: KomgaClient;
+  client: KomgaClient | null;
   bookId: string;
   page: PageDto;
   rowWidth: number;
   rowHeight: number;
   isDarkTheme: boolean;
+  downloadedBook?: DownloadedBookRecord | null;
   onTap: (x: number, y: number) => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
-  const source = client.getBookPageImage(bookId, page.number);
-  const uri = retrySeed > 0 ? `${source.uri}?retry=${retrySeed}` : source.uri;
+  const source = resolvePageImageSource(client, bookId, page.number, downloadedBook);
+  const isLocal = Boolean(source && downloadedBook?.pageUris?.[page.number]);
+  const uri = !source
+    ? ''
+    : !isLocal && retrySeed > 0
+      ? `${source.uri}?retry=${retrySeed}`
+      : source.uri;
 
   return (
     <Pressable
@@ -103,7 +113,7 @@ function WebtoonPageRow({
       ) : (
         <>
           <Image
-            source={{ uri, headers: source.headers }}
+            source={{ uri, headers: source?.headers }}
             style={{ width: rowWidth, height: rowHeight }}
             contentFit="cover"
             cachePolicy="memory-disk"
@@ -144,6 +154,7 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
       width,
       height,
       isDarkTheme,
+      downloadedBook,
       onPageChange,
       onTap,
     },
@@ -248,6 +259,7 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
             rowWidth={width}
             rowHeight={layout.heights[index] ?? Math.round(height * 0.8)}
             isDarkTheme={isDarkTheme}
+            downloadedBook={downloadedBook}
             onTap={onTap}
           />
         )}
