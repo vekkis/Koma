@@ -1,0 +1,381 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Image, type ImageContentFit } from 'expo-image';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  GestureDetector,
+  useExclusiveGestures,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+
+import type { KomgaClient } from '@/api/komgaClient';
+import type { PageDto } from '@/api/types';
+import type { ReaderSpread } from '@/reader/spreadEngine';
+import type { FitMode } from '@/store/settingsStore';
+import { colors } from '@/theme/colors';
+
+const MIN_SCALE = 1;
+const MAX_SCALE = 4;
+const DOUBLE_TAP_SCALE = 2.2;
+
+interface ZoomablePageProps {
+  client: KomgaClient;
+  bookId: string;
+  spread: ReaderSpread;
+  width: number;
+  height: number;
+  fitMode: FitMode;
+  isDarkTheme: boolean;
+  onTap: (x: number, y: number) => void;
+  onZoomChange?: (isZoomed: boolean) => void;
+}
+
+function getContentFit(fitMode: FitMode, isDouble: boolean): ImageContentFit {
+  if (isDouble) {
+    return 'contain';
+  }
+  switch (fitMode) {
+    case 'width':
+      return 'cover';
+    case 'height':
+      return 'contain';
+    default:
+      return 'contain';
+  }
+}
+
+function clampWorklet(val: number, min: number, max: number): number {
+  'worklet';
+  return Math.min(Math.max(val, min), max);
+}
+
+function PageImageTile({
+  client,
+  bookId,
+  page,
+  tileWidth,
+  tileHeight,
+  fitMode,
+  isDouble,
+  isDarkTheme,
+  alignSide,
+}: {
+  client: KomgaClient;
+  bookId: string;
+  page: PageDto;
+  tileWidth: number;
+  tileHeight: number;
+  fitMode: FitMode;
+  isDouble: boolean;
+  isDarkTheme: boolean;
+  alignSide: 'center' | 'left' | 'right';
+}) {
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retrySeed, setRetrySeed] = useState(0);
+
+  const source = client.getBookPageImage(bookId, page.number);
+  const uri = retrySeed > 0 ? `${source.uri}?retry=${retrySeed}` : source.uri;
+
+  // In width-fit mode for single pages, preserve natural aspect ratio and center vertically
+  const hasDims = Boolean(page.width && page.height && page.width > 0 && page.height > 0);
+  const widthFitHeight =
+    hasDims && page.width && page.height
+      ? Math.round(tileWidth * (page.height / page.width))
+      : tileHeight;
+
+  const isWidthFitSingle = fitMode === 'width' && !isDouble;
+  const imgWidth = tileWidth;
+  const imgHeight = isWidthFitSingle ? widthFitHeight : tileHeight;
+
+  const contentPosition =
+    alignSide === 'right'
+      ? { right: 0 }
+      : alignSide === 'left'
+        ? { left: 0 }
+        : undefined;
+
+  return (
+    <View style={[styles.tile, { width: tileWidth, height: tileHeight }]}>
+      {failed ? (
+        <View style={styles.errorBox}>
+          <Ionicons
+            name="image-outline"
+            size={36}
+            color={isDarkTheme ? colors.textMuted : '#6B7280'}
+          />
+          <Text
+            style={[
+              styles.errorText,
+              { color: isDarkTheme ? colors.textSecondary : '#374151' },
+            ]}
+          >
+            Sivua {page.number} ei voitu ladata
+          </Text>
+          <Pressable
+            style={styles.retryBtn}
+            onPress={() => {
+              setFailed(false);
+              setLoading(true);
+              setRetrySeed((s) => s + 1);
+            }}
+          >
+            <Text style={styles.retryBtnText}>Yritä uudelleen</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <>
+          <Image
+            key={`${bookId}-${page.number}-${retrySeed}`}
+            source={{ uri, headers: source.headers }}
+            style={{ width: imgWidth, height: imgHeight }}
+            contentFit={isWidthFitSingle ? 'contain' : getContentFit(fitMode, isDouble)}
+            contentPosition={contentPosition}
+            cachePolicy="memory-disk"
+            priority="high"
+            transition={120}
+            onLoadStart={() => setLoading(true)}
+            onLoadEnd={() => setLoading(false)}
+            onError={() => {
+              setLoading(false);
+              setFailed(true);
+            }}
+          />
+          {loading ? (
+            <View style={styles.loadingOverlay} pointerEvents="none">
+              <ActivityIndicator
+                size="small"
+                color={isDarkTheme ? colors.primaryLight : colors.primary}
+              />
+            </View>
+          ) : null}
+        </>
+      )}
+    </View>
+  );
+}
+
+export function ZoomablePage({
+  client,
+  bookId,
+  spread,
+  width,
+  height,
+  fitMode,
+  isDarkTheme,
+  onTap,
+  onZoomChange,
+}: ZoomablePageProps) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+  const isZoomedSV = useSharedValue(false);
+
+  const reportZoom = (zoomed: boolean) => {
+    onZoomChange?.(zoomed);
+  };
+
+  const resetZoomWorklet = () => {
+    'worklet';
+    scale.value = withTiming(1, { duration: 180 });
+    savedScale.value = 1;
+    translateX.value = withTiming(0, { duration: 180 });
+    translateY.value = withTiming(0, { duration: 180 });
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
+    isZoomedSV.value = false;
+  };
+
+  const pinchGesture = usePinchGesture({
+    onUpdate: (e) => {
+      'worklet';
+      const next = clampWorklet(savedScale.value * e.scale, MIN_SCALE, MAX_SCALE);
+      scale.value = next;
+      const maxX = Math.max(0, (width * next - width) / 2);
+      const maxY = Math.max(0, (height * next - height) / 2);
+      translateX.value = clampWorklet(translateX.value, -maxX, maxX);
+      translateY.value = clampWorklet(translateY.value, -maxY, maxY);
+    },
+    onDeactivate: () => {
+      'worklet';
+      if (scale.value <= 1.04) {
+        resetZoomWorklet();
+        scheduleOnRN(reportZoom, false);
+      } else {
+        savedScale.value = scale.value;
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+        isZoomedSV.value = true;
+        scheduleOnRN(reportZoom, true);
+      }
+    },
+  });
+
+  // Notify JS when zoom state changes via tap/pinch completion
+  const doubleTapGesture = useTapGesture({
+    numberOfTaps: 2,
+    maxDuration: 260,
+    runOnJS: true,
+    onActivate: (e) => {
+      if (scale.value > 1.05) {
+        scale.value = withTiming(1, { duration: 180 });
+        savedScale.value = 1;
+        translateX.value = withTiming(0, { duration: 180 });
+        translateY.value = withTiming(0, { duration: 180 });
+        savedTranslateX.value = 0;
+        savedTranslateY.value = 0;
+        isZoomedSV.value = false;
+        reportZoom(false);
+      } else {
+        const next = DOUBLE_TAP_SCALE;
+        const maxX = (width * next - width) / 2;
+        const maxY = (height * next - height) / 2;
+        const offsetX = clampWorklet((width / 2 - e.x) * (next - 1), -maxX, maxX);
+        const offsetY = clampWorklet((height / 2 - e.y) * (next - 1), -maxY, maxY);
+        scale.value = withTiming(next, { duration: 200 });
+        savedScale.value = next;
+        translateX.value = withTiming(offsetX, { duration: 200 });
+        translateY.value = withTiming(offsetY, { duration: 200 });
+        savedTranslateX.value = offsetX;
+        savedTranslateY.value = offsetY;
+        isZoomedSV.value = true;
+        reportZoom(true);
+      }
+    },
+  });
+
+  const singleTapGesture = useTapGesture({
+    numberOfTaps: 1,
+    maxDuration: 260,
+    runOnJS: true,
+    onActivate: (e) => {
+      onTap(e.x, e.y);
+    },
+  });
+
+  const panGesture = usePanGesture({
+    minPointers: 1,
+    maxPointers: 2,
+    minDistance: 6,
+    onUpdate: (e) => {
+      'worklet';
+      if (savedScale.value <= 1.04) {
+        return;
+      }
+      const maxX = Math.max(0, (width * scale.value - width) / 2);
+      const maxY = Math.max(0, (height * scale.value - height) / 2);
+      translateX.value = clampWorklet(savedTranslateX.value + e.translationX, -maxX, maxX);
+      translateY.value = clampWorklet(savedTranslateY.value + e.translationY, -maxY, maxY);
+    },
+    onDeactivate: () => {
+      'worklet';
+      savedTranslateX.value = translateX.value;
+      savedTranslateY.value = translateY.value;
+    },
+  });
+
+  const tapExclusive = useExclusiveGestures(doubleTapGesture, singleTapGesture);
+  const composed = useSimultaneousGestures(pinchGesture, panGesture, tapExclusive);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  const isDouble = spread.displayPages.length === 2;
+  const tileWidth = isDouble ? Math.floor(width / 2) : width;
+
+  return (
+    <GestureDetector gesture={composed}>
+      <View style={[styles.viewport, { width, height }]}>
+        <Animated.View
+          style={[
+            styles.spreadRow,
+            { width, height },
+            animatedStyle,
+          ]}
+        >
+          {spread.displayPages.map((page, idx) => (
+            <PageImageTile
+              key={`${bookId}-${page.number}`}
+              client={client}
+              bookId={bookId}
+              page={page}
+              tileWidth={tileWidth}
+              tileHeight={height}
+              fitMode={fitMode}
+              isDouble={isDouble}
+              isDarkTheme={isDarkTheme}
+              alignSide={!isDouble ? 'center' : idx === 0 ? 'right' : 'left'}
+            />
+          ))}
+        </Animated.View>
+      </View>
+    </GestureDetector>
+  );
+}
+
+const styles = StyleSheet.create({
+  viewport: {
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spreadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tile: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    padding: 20,
+  },
+  errorText: {
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  retryBtnText: {
+    color: colors.textOnPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+});

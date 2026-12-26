@@ -1,0 +1,467 @@
+import * as NavigationBar from 'expo-navigation-bar';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AppState,
+  type AppStateStatus,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+
+import type { BookDto } from '@/api/types';
+import { ErrorView, LoadingView } from '@/components/StateViews';
+import {
+  useBook,
+  useBookPages,
+  useKomgaClient,
+  useSeries,
+} from '@/hooks/useKomgaQueries';
+import { PagedReader, type PagedReaderHandle } from '@/reader/components/PagedReader';
+import { ReaderHud } from '@/reader/components/ReaderHud';
+import { ReaderSettingsSheet } from '@/reader/components/ReaderSettingsSheet';
+import {
+  WebtoonReader,
+  type WebtoonReaderHandle,
+} from '@/reader/components/WebtoonReader';
+import {
+  clearPrefetchCacheForBook,
+  prefetchSurroundingPages,
+} from '@/reader/prefetchManager';
+import {
+  buildSpreads,
+  getSyncPageForSpread,
+  type ReaderSpread,
+} from '@/reader/spreadEngine';
+import { resolveTapAction } from '@/reader/tapZones';
+import {
+  resolveEffectiveReaderPrefs,
+  useSettingsStore,
+} from '@/store/settingsStore';
+import { useSyncStore } from '@/sync/progressSyncManager';
+import { progressSyncManager, queryClient } from '@/sync/syncService';
+import { readerThemes } from '@/theme/colors';
+
+export default function ReaderScreen() {
+  const { bookId, readlistId } = useLocalSearchParams<{
+    bookId: string;
+    readlistId?: string;
+  }>();
+  const router = useRouter();
+  const client = useKomgaClient();
+  const { width, height } = useWindowDimensions();
+
+  const bookQuery = useBook(bookId, { alwaysFresh: true });
+  const pagesQuery = useBookPages(bookId);
+  const seriesQuery = useSeries(bookQuery.data?.seriesId);
+
+  const settings = useSettingsStore();
+  const activeConflict = useSyncStore((s) =>
+    bookId ? s.conflicts[bookId] ?? null : null
+  );
+
+  const [hudVisible, setHudVisible] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number | null>(null);
+  const [prevBook, setPrevBook] = useState<BookDto | null>(null);
+  const [nextBook, setNextBook] = useState<BookDto | null>(null);
+
+  const pagedRef = useRef<PagedReaderHandle>(null);
+  const webtoonRef = useRef<WebtoonReaderHandle>(null);
+  const baseServerLastModifiedRef = useRef<string | null>(null);
+  const currentPageRef = useRef<number>(1);
+  const initializedBookRef = useRef<string | null>(null);
+
+  const book = bookQuery.data;
+  const pages = pagesQuery.data ?? [];
+  const totalPages = pages.length || book?.media?.pagesCount || 0;
+
+  // Reset page state when switching directly to a sibling book
+  useEffect(() => {
+    initializedBookRef.current = null;
+    setCurrentPage(null);
+  }, [bookId]);
+
+  const effectivePrefs = useMemo(
+    () =>
+      resolveEffectiveReaderPrefs(
+        settings,
+        book?.seriesId,
+        seriesQuery.data?.metadata?.readingDirection
+      ),
+    [settings, book?.seriesId, seriesQuery.data?.metadata?.readingDirection]
+  );
+
+  const isTabletLandscape = width > height && width >= 768;
+  const effectiveSpreadMode: 'single' | 'double' =
+    effectivePrefs.spreadMode === 'auto'
+      ? isTabletLandscape
+        ? 'double'
+        : 'single'
+      : effectivePrefs.spreadMode;
+
+  const isWebtoon = effectivePrefs.direction === 'WEBTOON';
+  const isRtl = effectivePrefs.direction === 'RTL';
+  const theme = readerThemes[effectivePrefs.backgroundTheme];
+
+  const spreads = useMemo(() => {
+    if (isWebtoon) return [];
+    return buildSpreads(pages, {
+      mode: effectiveSpreadMode,
+      separateCover: effectivePrefs.separateCover,
+      direction: isRtl ? 'RTL' : 'LTR',
+    });
+  }, [pages, isWebtoon, effectiveSpreadMode, effectivePrefs.separateCover, isRtl]);
+
+  // Register open book with sync manager and flush on exit / background
+  useEffect(() => {
+    if (!bookId) return;
+    progressSyncManager.setOpenBookId(bookId);
+
+    const handleAppState = (state: AppStateStatus) => {
+      if (state === 'background' || state === 'inactive') {
+        void progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
+      } else if (state === 'active' && client) {
+        // Check if another device updated this book while app was backgrounded
+        void client
+          .getBook(bookId)
+          .then((fresh) => {
+            if (!fresh.readProgress) return;
+            progressSyncManager.detectRemoteProgressChange({
+              bookId,
+              currentLocalPage: currentPageRef.current,
+              currentLocalCompleted:
+                totalPages > 0 && currentPageRef.current >= totalPages,
+              lastKnownServerLastModified: baseServerLastModifiedRef.current,
+              serverPage: fresh.readProgress.page,
+              serverCompleted: fresh.readProgress.completed,
+              serverLastModified: fresh.readProgress.lastModified,
+            });
+          })
+          .catch(() => {
+            // offline resume is fine
+          });
+      }
+    };
+
+    const sub = AppState.addEventListener('change', handleAppState);
+
+    return () => {
+      sub.remove();
+      void progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
+      progressSyncManager.setOpenBookId(null);
+      clearPrefetchCacheForBook(bookId);
+      void queryClient.invalidateQueries({ queryKey: ['keepReading'] });
+      void queryClient.invalidateQueries({ queryKey: ['onDeck'] });
+    };
+  }, [bookId, client, totalPages]);
+
+  // Toggle Android navigation bar with HUD visibility
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    void NavigationBar.setVisibilityAsync(hudVisible ? 'visible' : 'hidden').catch(
+      () => undefined
+    );
+    return () => {
+      void NavigationBar.setVisibilityAsync('visible').catch(() => undefined);
+    };
+  }, [hudVisible]);
+
+  // Fetch adjacent books (readlist-aware or series-aware)
+  useEffect(() => {
+    if (!client || !bookId) return;
+    let active = true;
+    const prevPromise = readlistId
+      ? client.getReadListPreviousBook(readlistId, bookId)
+      : client.getPreviousBook(bookId);
+    const nextPromise = readlistId
+      ? client.getReadListNextBook(readlistId, bookId)
+      : client.getNextBook(bookId);
+
+    void Promise.all([prevPromise.catch(() => null), nextPromise.catch(() => null)]).then(
+      ([prev, next]) => {
+        if (!active) return;
+        setPrevBook(prev);
+        setNextBook(next);
+      }
+    );
+
+    return () => {
+      active = false;
+    };
+  }, [client, bookId, readlistId]);
+
+  // Initialize starting page from pending offline progress or fresh Komga server state
+  useEffect(() => {
+    if (!book || !bookId || initializedBookRef.current === bookId) return;
+    initializedBookRef.current = bookId;
+
+    const pending = progressSyncManager.getPendingForBook(bookId);
+    const serverProgress = book.readProgress;
+    baseServerLastModifiedRef.current = serverProgress?.lastModified ?? null;
+
+    let startPage = 1;
+    if (pending) {
+      startPage = pending.page;
+      if (
+        serverProgress &&
+        serverProgress.lastModified !== pending.baseServerLastModified &&
+        (serverProgress.page !== pending.page ||
+          serverProgress.completed !== pending.completed)
+      ) {
+        progressSyncManager.detectRemoteProgressChange({
+          bookId,
+          currentLocalPage: pending.page,
+          currentLocalCompleted: pending.completed,
+          lastKnownServerLastModified: pending.baseServerLastModified,
+          serverPage: serverProgress.page,
+          serverCompleted: serverProgress.completed,
+          serverLastModified: serverProgress.lastModified,
+        });
+      }
+    } else if (serverProgress) {
+      startPage = serverProgress.completed ? 1 : Math.max(1, serverProgress.page);
+    }
+
+    currentPageRef.current = startPage;
+    setCurrentPage(startPage);
+  }, [book, bookId]);
+
+  // Prefetch surrounding pages whenever currentPage changes
+  useEffect(() => {
+    if (!client || !bookId || !currentPage || totalPages <= 0) return;
+    void prefetchSurroundingPages({
+      client,
+      bookId,
+      currentPage,
+      totalPages,
+      wifiAhead: settings.prefetchWifiCount,
+      cellularAhead: settings.prefetchCellularCount,
+    });
+  }, [
+    client,
+    bookId,
+    currentPage,
+    totalPages,
+    settings.prefetchWifiCount,
+    settings.prefetchCellularCount,
+  ]);
+
+  const reportPageProgress = useCallback(
+    (pageNumber: number) => {
+      if (!bookId || totalPages <= 0) return;
+      const clamped = Math.max(1, Math.min(totalPages, pageNumber));
+      currentPageRef.current = clamped;
+      setCurrentPage(clamped);
+
+      const completed = clamped >= totalPages;
+      void progressSyncManager.enqueueProgress({
+        bookId,
+        page: clamped,
+        completed,
+        baseServerLastModified: baseServerLastModifiedRef.current,
+      });
+
+      if (completed) {
+        void progressSyncManager.flushBookNow(bookId, { isBookOpen: true });
+      }
+    },
+    [bookId, totalPages]
+  );
+
+  const handleSpreadChange = useCallback(
+    (spread: ReaderSpread) => {
+      reportPageProgress(getSyncPageForSpread(spread));
+    },
+    [reportPageProgress]
+  );
+
+  const handleSeekPage = useCallback(
+    (pageNumber: number) => {
+      if (isWebtoon) {
+        webtoonRef.current?.goToPage(pageNumber, false);
+      } else {
+        pagedRef.current?.goToPage(pageNumber, false);
+      }
+      reportPageProgress(pageNumber);
+    },
+    [isWebtoon, reportPageProgress]
+  );
+
+  const handleTap = useCallback(
+    (x: number, y: number) => {
+      const action = resolveTapAction({
+        x,
+        y,
+        width,
+        height,
+        direction: effectivePrefs.direction,
+        layout: effectivePrefs.tapZoneLayout,
+      });
+
+      if (action === 'toggleHud') {
+        setHudVisible((v) => !v);
+        return;
+      }
+
+      if (isWebtoon) {
+        webtoonRef.current?.scrollBy(
+          action === 'next' ? Math.round(height * 0.72) : -Math.round(height * 0.72)
+        );
+      } else {
+        pagedRef.current?.stepSpread(action === 'next' ? 1 : -1);
+      }
+    },
+    [width, height, effectivePrefs.direction, effectivePrefs.tapZoneLayout, isWebtoon]
+  );
+
+  const openSiblingBook = async (target: BookDto | null) => {
+    if (!target || !bookId) return;
+    await progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
+    const suffix = readlistId ? `?readlistId=${readlistId}` : '';
+    router.replace(`/reader/${target.id}${suffix}`);
+  };
+
+  const handleBack = async () => {
+    if (bookId) {
+      await progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
+    }
+    router.back();
+  };
+
+  const handleResolveConflict = async (choice: 'use_server' | 'use_local') => {
+    if (!bookId || !activeConflict) return;
+    await progressSyncManager.resolveConflictChoice(bookId, choice);
+    if (choice === 'use_server') {
+      baseServerLastModifiedRef.current = activeConflict.serverLastModified;
+      const targetPage = activeConflict.serverCompleted
+        ? totalPages
+        : Math.max(1, activeConflict.serverPage);
+      currentPageRef.current = targetPage;
+      setCurrentPage(targetPage);
+      if (isWebtoon) {
+        webtoonRef.current?.goToPage(targetPage, false);
+      } else {
+        pagedRef.current?.goToPage(targetPage, false);
+      }
+    }
+  };
+
+  if (!client || bookQuery.isLoading || pagesQuery.isLoading || currentPage === null) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
+        <LoadingView label="Avataan kirjaa…" />
+      </View>
+    );
+  }
+
+  if (bookQuery.isError || pagesQuery.isError || !book || pages.length === 0) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <StatusBar style="light" />
+        <ErrorView
+          message={
+            bookQuery.error instanceof Error
+              ? bookQuery.error.message
+              : 'Kirjan sivuja ei voitu ladata.'
+          }
+          onRetry={() => {
+            void bookQuery.refetch();
+            void pagesQuery.refetch();
+          }}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
+
+      {isWebtoon ? (
+        <WebtoonReader
+          ref={webtoonRef}
+          client={client}
+          bookId={book.id}
+          pages={pages}
+          initialPage={currentPage}
+          width={width}
+          height={height}
+          isDarkTheme={theme.isDark}
+          onPageChange={reportPageProgress}
+          onTap={handleTap}
+        />
+      ) : (
+        <PagedReader
+          ref={pagedRef}
+          client={client}
+          bookId={book.id}
+          spreads={spreads}
+          initialPage={currentPage}
+          direction={isRtl ? 'RTL' : 'LTR'}
+          width={width}
+          height={height}
+          fitMode={effectivePrefs.fitMode}
+          isDarkTheme={theme.isDark}
+          onSpreadChange={handleSpreadChange}
+          onTap={handleTap}
+          onReachedEnd={() => {
+            if (nextBook) {
+              setHudVisible(true);
+            }
+          }}
+        />
+      )}
+
+      {/* Software night dimming overlay */}
+      {effectivePrefs.brightnessDim > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: `rgba(0,0,0,${effectivePrefs.brightnessDim})` },
+          ]}
+        />
+      ) : null}
+
+      <ReaderHud
+        visible={hudVisible}
+        client={client}
+        bookId={book.id}
+        title={book.metadata?.title || book.name}
+        seriesTitle={book.seriesTitle}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        isRtl={isRtl}
+        hasPreviousBook={Boolean(prevBook)}
+        hasNextBook={Boolean(nextBook)}
+        conflict={activeConflict}
+        onBack={() => void handleBack()}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onSeekPage={handleSeekPage}
+        onPreviousBook={() => void openSiblingBook(prevBook)}
+        onNextBook={() => void openSiblingBook(nextBook)}
+        onResolveConflict={(c) => void handleResolveConflict(c)}
+      />
+
+      <ReaderSettingsSheet
+        visible={settingsOpen}
+        seriesId={book.seriesId}
+        prefs={effectivePrefs}
+        onClose={() => setSettingsOpen(false)}
+        onUpdateSeries={(partial) => settings.setSeriesOverride(book.seriesId, partial)}
+        onResetSeries={() => settings.clearSeriesOverride(book.seriesId)}
+        onUpdateGlobal={(partial) => settings.setDefaults(partial)}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+});

@@ -1,0 +1,75 @@
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import React from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
+
+import { SeriesCard } from '@/components/SeriesCard';
+import { EmptyState, ErrorView, LoadingView } from '@/components/StateViews';
+import { useCollection, useCollectionSeries } from '@/hooks/useKomgaQueries';
+import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { colors } from '@/theme/colors';
+
+export default function CollectionDetailScreen() {
+  const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
+  const router = useRouter();
+  const { gridColumns, horizontalPadding, gridGap, cardWidth } =
+    useResponsiveLayout();
+
+  const collectionQuery = useCollection(collectionId);
+  const seriesQuery = useCollectionSeries(collectionId);
+
+  if (collectionQuery.isLoading || seriesQuery.isLoading) {
+    return <LoadingView label="Ladataan kokoelmaa…" />;
+  }
+
+  if (collectionQuery.isError) {
+    return (
+      <ErrorView
+        message="Kokoelmaa ei voitu ladata."
+        onRetry={() => {
+          void collectionQuery.refetch();
+          void seriesQuery.refetch();
+        }}
+      />
+    );
+  }
+
+  const items = seriesQuery.data?.content ?? [];
+  const title = collectionQuery.data?.name ?? 'Kokoelma';
+
+  return (
+    <View style={styles.container}>
+      <Stack.Screen options={{ title }} />
+      {items.length === 0 ? (
+        <EmptyState icon="albums-outline" title="Kokoelma on tyhjä" />
+      ) : (
+        <FlatList
+          key={`col-series-${gridColumns}`}
+          data={items}
+          numColumns={gridColumns}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={{
+            paddingHorizontal: horizontalPadding,
+            paddingTop: 12,
+            paddingBottom: 28,
+            gap: gridGap,
+          }}
+          columnWrapperStyle={gridColumns > 1 ? { gap: gridGap } : undefined}
+          renderItem={({ item }) => (
+            <SeriesCard
+              series={item}
+              width={cardWidth}
+              onPress={() => router.push(`/series/${item.id}`)}
+            />
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+});
