@@ -19,7 +19,7 @@ export function resolvePageImageSource(
 ): AuthenticatedImageSource | null {
   const localUri = downloaded?.pageUris?.[pageNumber];
   if (localUri) {
-    return { uri: localUri, headers: {} };
+    return { uri: localUri };
   }
   return client ? client.getBookPageImage(bookId, pageNumber) : null;
 }
@@ -36,7 +36,7 @@ export function resolvePageThumbnailSource(
 ): AuthenticatedImageSource | null {
   const localUri = downloaded?.pageUris?.[pageNumber];
   if (localUri) {
-    return { uri: localUri, headers: {} };
+    return { uri: localUri };
   }
   return client ? client.getBookPageThumbnail(bookId, pageNumber) : null;
 }
@@ -50,7 +50,7 @@ export function resolveBookCoverSource(
   downloaded?: DownloadedBookRecord | null
 ): AuthenticatedImageSource | null {
   if (downloaded?.coverUri) {
-    return { uri: downloaded.coverUri, headers: {} };
+    return { uri: downloaded.coverUri };
   }
   return client ? client.getBookThumbnail(bookId) : null;
 }

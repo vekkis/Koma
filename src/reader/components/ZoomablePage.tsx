@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image, type ImageContentFit } from 'expo-image';
-import React, { useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -67,7 +67,7 @@ function clampWorklet(val: number, min: number, max: number): number {
   return Math.min(Math.max(val, min), max);
 }
 
-function PageImageTile({
+const PageImageTile = memo(function PageImageTile({
   client,
   bookId,
   page,
@@ -90,17 +90,25 @@ function PageImageTile({
   alignSide: 'center' | 'left' | 'right';
   downloadedBook?: DownloadedBookRecord | null;
 }) {
-  const [loading, setLoading] = useState(true);
+  const localUri = downloadedBook?.pageUris?.[page.number] ?? null;
+  const isLocal = Boolean(localUri);
+  const [loading, setLoading] = useState(!isLocal);
   const [failed, setFailed] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
-  const source = resolvePageImageSource(client, bookId, page.number, downloadedBook);
-  const isLocal = Boolean(source && downloadedBook?.pageUris?.[page.number]);
-  const uri = !source
-    ? ''
-    : !isLocal && retrySeed > 0
-      ? `${source.uri}?retry=${retrySeed}`
-      : source.uri;
+  const source = useMemo(
+    () => resolvePageImageSource(client, bookId, page.number, downloadedBook),
+    [client, bookId, page.number, downloadedBook]
+  );
+
+  const imageSource = useMemo(() => {
+    if (!source) return null;
+    if (isLocal) {
+      return { uri: source.uri };
+    }
+    const uri = retrySeed > 0 ? `${source.uri}?retry=${retrySeed}` : source.uri;
+    return source.headers ? { uri, headers: source.headers } : { uri };
+  }, [source, isLocal, retrySeed]);
 
   // In width-fit mode for single pages, preserve natural aspect ratio and center vertically
   const hasDims = Boolean(page.width && page.height && page.width > 0 && page.height > 0);
@@ -152,14 +160,16 @@ function PageImageTile({
         <>
           <Image
             key={`${bookId}-${page.number}-${retrySeed}-${isLocal ? 'l' : 'r'}`}
-            source={{ uri, headers: source?.headers }}
+            source={imageSource}
             style={{ width: imgWidth, height: imgHeight }}
             contentFit={isWidthFitSingle ? 'contain' : getContentFit(fitMode, isDouble)}
             contentPosition={contentPosition}
-            cachePolicy="memory-disk"
+            cachePolicy={isLocal ? 'memory' : 'memory-disk'}
             priority="high"
-            transition={120}
-            onLoadStart={() => setLoading(true)}
+            transition={isLocal ? 0 : 100}
+            onLoadStart={() => {
+              if (!isLocal) setLoading(true);
+            }}
             onLoadEnd={() => setLoading(false)}
             onError={() => {
               setLoading(false);
@@ -178,9 +188,9 @@ function PageImageTile({
       )}
     </View>
   );
-}
+});
 
-export function ZoomablePage({
+export const ZoomablePage = memo(function ZoomablePage({
   client,
   bookId,
   spread,
@@ -346,7 +356,7 @@ export function ZoomablePage({
       </View>
     </GestureDetector>
   );
-}
+});
 
 const styles = StyleSheet.create({
   viewport: {

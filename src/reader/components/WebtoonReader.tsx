@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import React, {
   forwardRef,
+  memo,
   useCallback,
   useImperativeHandle,
   useMemo,
@@ -51,7 +52,7 @@ interface ComputedWebtoonLayout {
   offsets: number[];
 }
 
-function WebtoonPageRow({
+const WebtoonPageRow = memo(function WebtoonPageRow({
   client,
   bookId,
   page,
@@ -70,17 +71,25 @@ function WebtoonPageRow({
   downloadedBook?: DownloadedBookRecord | null;
   onTap: (x: number, y: number) => void;
 }) {
-  const [loading, setLoading] = useState(true);
+  const localUri = downloadedBook?.pageUris?.[page.number] ?? null;
+  const isLocal = Boolean(localUri);
+  const [loading, setLoading] = useState(!isLocal);
   const [failed, setFailed] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
-  const source = resolvePageImageSource(client, bookId, page.number, downloadedBook);
-  const isLocal = Boolean(source && downloadedBook?.pageUris?.[page.number]);
-  const uri = !source
-    ? ''
-    : !isLocal && retrySeed > 0
-      ? `${source.uri}?retry=${retrySeed}`
-      : source.uri;
+  const source = useMemo(
+    () => resolvePageImageSource(client, bookId, page.number, downloadedBook),
+    [client, bookId, page.number, downloadedBook]
+  );
+
+  const imageSource = useMemo(() => {
+    if (!source) return null;
+    if (isLocal) {
+      return { uri: source.uri };
+    }
+    const uri = retrySeed > 0 ? `${source.uri}?retry=${retrySeed}` : source.uri;
+    return source.headers ? { uri, headers: source.headers } : { uri };
+  }, [source, isLocal, retrySeed]);
 
   return (
     <Pressable
@@ -113,12 +122,14 @@ function WebtoonPageRow({
       ) : (
         <>
           <Image
-            source={{ uri, headers: source?.headers }}
+            source={imageSource}
             style={{ width: rowWidth, height: rowHeight }}
             contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={100}
-            onLoadStart={() => setLoading(true)}
+            cachePolicy={isLocal ? 'memory' : 'memory-disk'}
+            transition={isLocal ? 0 : 80}
+            onLoadStart={() => {
+              if (!isLocal) setLoading(true);
+            }}
             onLoadEnd={() => setLoading(false)}
             onError={() => {
               setLoading(false);
@@ -137,7 +148,7 @@ function WebtoonPageRow({
       )}
     </Pressable>
   );
-}
+});
 
 /**
  * Seamless vertical scrolling Webtoon reader.

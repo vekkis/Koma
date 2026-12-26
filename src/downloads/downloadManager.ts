@@ -61,6 +61,7 @@ export class DownloadManager {
   private isHydrated = false;
   private cancelledIds = new Set<string>();
   private activeAbort: AbortController | null = null;
+  private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private listeners = new Set<(snapshot: DownloadSnapshot) => void>();
 
   constructor(options: DownloadManagerOptions) {
@@ -92,13 +93,15 @@ export class DownloadManager {
   /**
    * Keeps a downloaded book's cached readProgress snapshot up to date so
    * reopening it offline always resumes at the latest page read.
+   * Updates in memory immediately without re-rendering subscribers on every
+   * page turn, and debounces disk persistence.
    */
-  async updateBookReadProgress(
+  updateBookReadProgress(
     bookId: string,
     page: number,
     completed: boolean,
     timestamp?: string
-  ): Promise<void> {
+  ): void {
     const rec = this.books[bookId];
     if (!rec) return;
     const now = timestamp ?? new Date().toISOString();
@@ -112,8 +115,26 @@ export class DownloadManager {
         lastModified: now,
       },
     };
-    await this.persist();
-    this.emit();
+    this.schedulePersist();
+  }
+
+  private schedulePersist(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+    }
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      void this.persist();
+    }, 1500);
+  }
+
+  async flushPersist(): Promise<void> {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+      await this.persist();
+      this.emit();
+    }
   }
 
   private emit(): void {

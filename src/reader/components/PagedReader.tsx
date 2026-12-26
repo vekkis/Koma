@@ -1,4 +1,12 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
   type NativeScrollEvent,
@@ -64,6 +72,9 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
     const listRef = useRef<FlatList<ReaderSpread>>(null);
     const [scrollEnabled, setScrollEnabled] = useState(true);
     const isRtl = direction === 'RTL';
+    const handleZoomChange = useCallback((zoomed: boolean) => {
+      setScrollEnabled(!zoomed);
+    }, []);
 
     const displaySpreads = useMemo(
       () => (isRtl ? [...spreads].reverse() : spreads),
@@ -156,8 +167,8 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
         showsHorizontalScrollIndicator={false}
         bounces={false}
         initialScrollIndex={initialVisualIndex}
-        windowSize={3}
-        initialNumToRender={1}
+        windowSize={5}
+        initialNumToRender={2}
         maxToRenderPerBatch={2}
         removeClippedSubviews={false}
         getItemLayout={(_data, index) => ({
@@ -183,7 +194,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
             isDarkTheme={isDarkTheme}
             downloadedBook={downloadedBook}
             onTap={onTap}
-            onZoomChange={(zoomed) => setScrollEnabled(!zoomed)}
+            onZoomChange={handleZoomChange}
           />
         )}
       />

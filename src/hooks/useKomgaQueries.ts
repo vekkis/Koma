@@ -101,12 +101,15 @@ export function useBook(bookId: string | undefined, opts?: { alwaysFresh?: boole
   });
 }
 
-export function useBookPages(bookId: string | undefined) {
+export function useBookPages(
+  bookId: string | undefined,
+  opts?: { enabled?: boolean }
+) {
   const client = useKomgaClient();
   return useQuery({
     queryKey: ['bookPages', bookId],
     queryFn: () => client!.getBookPages(bookId!),
-    enabled: Boolean(client && bookId),
+    enabled: Boolean(client && bookId && (opts?.enabled ?? true)),
     staleTime: 10 * 60_000,
   });
 }

@@ -31,6 +31,7 @@ import {
 } from '@/reader/components/WebtoonReader';
 import {
   clearPrefetchCacheForBook,
+  prefetchLocalPages,
   prefetchSurroundingPages,
 } from '@/reader/prefetchManager';
 import {
@@ -56,15 +57,17 @@ export default function ReaderScreen() {
   const client = useKomgaClient();
   const { width, height } = useWindowDimensions();
 
-  const bookQuery = useBook(bookId, { alwaysFresh: true });
-  const pagesQuery = useBookPages(bookId);
-  const seriesQuery = useSeries(bookQuery.data?.seriesId);
-
   const settings = useSettingsStore();
   const downloadedBook = useDownloadStore((s) =>
     bookId ? s.books[bookId] ?? null : null
   );
   const isLocalBook = isBookFullyDownloaded(downloadedBook);
+
+  const bookQuery = useBook(bookId, { alwaysFresh: true });
+  // Skip fetching /pages over network when book is already downloaded locally
+  const pagesQuery = useBookPages(bookId, { enabled: !isLocalBook });
+  const seriesQuery = useSeries(bookQuery.data?.seriesId);
+
   const activeConflict = useSyncStore((s) =>
     bookId ? s.conflicts[bookId] ?? null : null
   );
@@ -83,10 +86,13 @@ export default function ReaderScreen() {
   const hasUserTurnedPageRef = useRef<boolean>(false);
 
   const book = bookQuery.data ?? downloadedBook?.bookSnapshot ?? undefined;
+  // Prefer local pagesSnapshot first for downloaded books so array reference never churns mid-read
   const pages =
-    pagesQuery.data && pagesQuery.data.length > 0
-      ? pagesQuery.data
-      : downloadedBook?.pagesSnapshot ?? [];
+    isLocalBook && downloadedBook.pagesSnapshot.length > 0
+      ? downloadedBook.pagesSnapshot
+      : pagesQuery.data && pagesQuery.data.length > 0
+        ? pagesQuery.data
+        : downloadedBook?.pagesSnapshot ?? [];
   const totalPages = pages.length || book?.media?.pagesCount || 0;
 
   // Reset page state when switching directly to a sibling book
@@ -140,6 +146,7 @@ export default function ReaderScreen() {
 
     const handleAppState = (state: AppStateStatus) => {
       if (state === 'background' || state === 'inactive') {
+        void downloadManager.flushPersist();
         void progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
       } else if (state === 'active' && client) {
         // Check if another device updated this book while app was backgrounded
@@ -171,6 +178,7 @@ export default function ReaderScreen() {
 
     return () => {
       sub.remove();
+      void downloadManager.flushPersist();
       void progressSyncManager.flushBookNow(bookId, { isBookOpen: false });
       progressSyncManager.setOpenBookId(null);
       clearPrefetchCacheForBook(bookId);
@@ -281,9 +289,21 @@ export default function ReaderScreen() {
     }
   }, [bookQuery.data, bookId, isWebtoon]);
 
-  // Prefetch surrounding pages only when NOT fully downloaded locally
+  // Pre-decode local file:// pages into RAM when downloaded, or prefetch remote pages
   useEffect(() => {
-    if (!client || !bookId || !currentPage || totalPages <= 0 || isLocalBook) return;
+    if (!bookId || !currentPage || totalPages <= 0) return;
+    if (isLocalBook && downloadedBook) {
+      void prefetchLocalPages({
+        bookId,
+        pageUris: downloadedBook.pageUris,
+        currentPage,
+        totalPages,
+        ahead: 4,
+        behind: 2,
+      });
+      return;
+    }
+    if (!client) return;
     void prefetchSurroundingPages({
       client,
       bookId,
@@ -298,6 +318,7 @@ export default function ReaderScreen() {
     currentPage,
     totalPages,
     isLocalBook,
+    downloadedBook,
     settings.prefetchWifiCount,
     settings.prefetchCellularCount,
   ]);

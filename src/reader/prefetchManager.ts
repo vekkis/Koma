@@ -94,3 +94,62 @@ export async function prefetchSurroundingPages(
 
   return targetPages;
 }
+
+export interface LocalPrefetchOptions {
+  bookId: string;
+  pageUris: Record<number, string>;
+  currentPage: number;
+  totalPages: number;
+  ahead?: number;
+  behind?: number;
+}
+
+/**
+ * Pre-decodes nearby downloaded local file:// pages into expo-image's RAM cache
+ * with zero network traffic so page turns and tablet spreads render instantaneously.
+ */
+export async function prefetchLocalPages(
+  options: LocalPrefetchOptions
+): Promise<number[]> {
+  const { bookId, pageUris, currentPage, totalPages, ahead = 4, behind = 2 } = options;
+  if (totalPages <= 0) {
+    return [];
+  }
+
+  const seen = getBookSet(bookId);
+  const targetPages: number[] = [];
+
+  for (let offset = 1; offset <= ahead; offset++) {
+    const p = currentPage + offset;
+    if (p >= 1 && p <= totalPages && pageUris[p] && !seen.has(p)) {
+      targetPages.push(p);
+    }
+  }
+  for (let offset = 1; offset <= behind; offset++) {
+    const p = currentPage - offset;
+    if (p >= 1 && p <= totalPages && pageUris[p] && !seen.has(p)) {
+      targetPages.push(p);
+    }
+  }
+
+  if (targetPages.length === 0) {
+    return [];
+  }
+
+  for (const p of targetPages) {
+    seen.add(p);
+  }
+
+  const uris = targetPages.map((p) => pageUris[p]);
+  try {
+    await Image.prefetch(uris, {
+      cachePolicy: 'memory',
+    });
+  } catch {
+    for (const p of targetPages) {
+      seen.delete(p);
+    }
+  }
+
+  return targetPages;
+}

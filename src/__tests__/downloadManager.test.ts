@@ -157,15 +157,12 @@ describe('localFirst helpers', () => {
     expect(isBookFullyDownloaded(downloaded)).toBe(true);
     expect(resolvePageImageSource(client, 'book-1', 1, downloaded)).toEqual({
       uri: 'file:///docs/koma-downloads/book-1/page_0001.img',
-      headers: {},
     });
     expect(resolvePageThumbnailSource(client, 'book-1', 1, downloaded)).toEqual({
       uri: 'file:///docs/koma-downloads/book-1/page_0001.img',
-      headers: {},
     });
     expect(resolveBookCoverSource(client, 'book-1', downloaded)).toEqual({
       uri: 'file:///docs/koma-downloads/book-1/cover.img',
-      headers: {},
     });
 
     // Falls back to Komga server for non-downloaded page
@@ -249,5 +246,32 @@ describe('DownloadManager', () => {
     expect(manager.getBook('book-1')).toBeNull();
     expect(manager.getSnapshot().completedCount).toBe(0);
     expect(manager.getSnapshot().totalBytes).toBe(0);
+  });
+
+  test('updateBookReadProgress updates snapshot in memory without emitting and persists on flushPersist', async () => {
+    const fs = createFakeFs();
+    const setItem = jest.fn(async () => undefined);
+    const storage: DownloadStorageAdapter = {
+      getItem: async () => null,
+      setItem,
+    };
+    const client = createMockClient();
+    const manager = new DownloadManager({ fs, storage, getClient: () => client });
+
+    await manager.enqueueBook(makeBook());
+    await waitForStatus(manager, 'book-1', 'completed');
+
+    const listener = jest.fn();
+    manager.subscribe(listener);
+    listener.mockClear();
+    setItem.mockClear();
+
+    manager.updateBookReadProgress('book-1', 2, false, '2026-12-27T01:00:00Z');
+    expect(listener).not.toHaveBeenCalled();
+    expect(manager.getBook('book-1')?.bookSnapshot.readProgress?.page).toBe(2);
+
+    await manager.flushPersist();
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 });

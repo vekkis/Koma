@@ -193,6 +193,10 @@ export class ProgressSyncManager {
     this.openBookId = bookId;
   }
 
+  getOpenBookId(): string | null {
+    return this.openBookId;
+  }
+
   getPendingForBook(bookId: string): PendingProgressItem | null {
     return this.pendingMap[bookId] ?? null;
   }

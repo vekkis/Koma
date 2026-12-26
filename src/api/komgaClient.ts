@@ -18,7 +18,7 @@ import type {
 
 export interface AuthenticatedImageSource {
   uri: string;
-  headers: Record<string, string>;
+  headers?: Record<string, string>;
 }
 
 export class KomgaApiError extends Error {
