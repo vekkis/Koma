@@ -163,15 +163,30 @@ export default function DownloadsScreen() {
         >
           {activeOrQueued.length > 0 ? (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>
-                Latausjono ({activeOrQueued.length})
-              </Text>
+              <View style={styles.groupHeader}>
+                <Text style={styles.sectionTitle}>
+                  Latausjono ({activeOrQueued.length})
+                </Text>
+                {activeOrQueued.some((r) => r.status === 'error') ? (
+                  <Pressable
+                    style={styles.retryAllBtn}
+                    onPress={() => void downloadManager.retryAllFailed()}
+                  >
+                    <Ionicons name="refresh" size={14} color={colors.primaryLight} />
+                    <Text style={styles.retryAllText}>Jatka kaikkia</Text>
+                  </Pressable>
+                ) : null}
+              </View>
               {activeOrQueued.map((rec) => {
                 const pct =
                   rec.pagesCount > 0
                     ? Math.round((rec.downloadedPages / rec.pagesCount) * 100)
                     : 0;
                 const isErr = rec.status === 'error';
+                const savedPrefix =
+                  isErr && rec.downloadedPages > 0 && rec.pagesCount > 0
+                    ? `${rec.downloadedPages} / ${rec.pagesCount} sivua tallennettu • `
+                    : '';
                 return (
                   <View key={rec.bookId} style={styles.rowCard}>
                     <View style={styles.rowInfo}>
@@ -188,7 +203,7 @@ export default function DownloadsScreen() {
                         ]}
                       >
                         {isErr
-                          ? rec.errorMessage || 'Lataus epäonnistui'
+                          ? `${savedPrefix}${rec.errorMessage || 'Lataus epäonnistui'}`
                           : rec.status === 'queued'
                             ? 'Jonossa…'
                             : `${rec.downloadedPages} / ${rec.pagesCount} sivua • ${pct}%`}
@@ -331,6 +346,22 @@ const styles = StyleSheet.create({
   },
   clearText: {
     color: colors.danger,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  retryAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primaryMuted,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+  },
+  retryAllText: {
+    color: colors.primaryLight,
     fontSize: 12,
     fontWeight: '700',
   },

@@ -83,6 +83,8 @@ function TabletNavRail() {
       style={[
         styles.rail,
         {
+          width: 92 + insets.left,
+          paddingLeft: insets.left,
           paddingTop: insets.top + 16,
           paddingBottom: Math.max(16, insets.bottom + 8),
         },
@@ -109,6 +111,8 @@ function TabletNavRail() {
               <Text
                 style={[styles.railLabel, active && styles.railLabelActive]}
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
               >
                 {item.label}
               </Text>
@@ -241,7 +245,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   rail: {
-    width: 88,
     backgroundColor: colors.surface,
     borderRightWidth: 1,
     borderRightColor: colors.border,
@@ -263,8 +266,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   railItem: {
-    width: 72,
+    width: 78,
     paddingVertical: 10,
+    paddingHorizontal: 2,
     borderRadius: 12,
     alignItems: 'center',
     gap: 4,

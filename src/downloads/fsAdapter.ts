@@ -60,15 +60,36 @@ export const expoDownloadFsAdapter: DownloadFsAdapter = {
     headers: Record<string, string>,
     signal?: AbortSignal
   ): Promise<number> {
+    const tempFile = new File(`${destUri}.part`);
     const destFile = new File(destUri);
-    const downloaded = await File.downloadFileAsync(url, destFile, {
-      headers,
-      idempotent: true,
-      signal,
-    });
-    return typeof downloaded.size === 'number' && downloaded.size > 0
-      ? downloaded.size
-      : 0;
+    try {
+      const downloaded = await File.downloadFileAsync(url, tempFile, {
+        headers,
+        idempotent: true,
+        signal,
+      });
+      const size =
+        typeof downloaded.size === 'number' && downloaded.size > 0
+          ? downloaded.size
+          : 0;
+      if (size <= 0) {
+        throw new Error('Ladattu tiedosto oli tyhjä.');
+      }
+      if (destFile.exists) {
+        destFile.delete();
+      }
+      await tempFile.move(destFile);
+      return size;
+    } catch (err) {
+      try {
+        if (tempFile.exists) {
+          tempFile.delete();
+        }
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw err;
+    }
   },
 
   async writeJson(uri: string, data: unknown): Promise<void> {

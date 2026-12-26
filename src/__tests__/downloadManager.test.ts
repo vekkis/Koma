@@ -3,6 +3,7 @@ import type { BookDto, PageDto } from '@/api/types';
 import {
   DownloadManager,
   type DownloadStorageAdapter,
+  formatDownloadError,
 } from '@/downloads/downloadManager';
 import type { DownloadFsAdapter } from '@/downloads/fsAdapter';
 import {
@@ -273,5 +274,81 @@ describe('DownloadManager', () => {
     await manager.flushPersist();
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('retries transient SocketException automatically and completes download', async () => {
+    const fs = createFakeFs();
+    const storage = createMemoryStorage();
+    const client = createMockClient();
+    let page2Attempts = 0;
+    const origDownload = fs.downloadFile;
+    fs.downloadFile = async (url, destUri, headers, signal) => {
+      if (url.endsWith('/pages/2') && page2Attempts === 0) {
+        page2Attempts += 1;
+        throw new Error('java.net.SocketException: Software caused connection abort');
+      }
+      return origDownload(url, destUri, headers, signal);
+    };
+
+    const manager = new DownloadManager({
+      fs,
+      storage,
+      getClient: () => client,
+      retryDelayMs: 0,
+      maxRetries: 3,
+    });
+
+    await manager.enqueueBook(makeBook());
+    await waitForStatus(manager, 'book-1', 'completed');
+
+    expect(page2Attempts).toBe(1);
+    expect(manager.getBook('book-1')?.status).toBe('completed');
+    expect(manager.getBook('book-1')?.downloadedPages).toBe(3);
+  });
+
+  test('retryAllFailed re-queues failed books and formatDownloadError translates Android errors', async () => {
+    expect(
+      formatDownloadError(
+        new Error('Caused by: java.net.SocketException: Software caused connection abort')
+      )
+    ).toContain('Yhteys katkesi');
+    expect(
+      formatDownloadError(
+        new Error('java.net.UnknownHostException: Unable to resolve host "komga"')
+      )
+    ).toContain('Palvelinta ei löytynyt');
+
+    const fs = createFakeFs();
+    const storage = createMemoryStorage();
+    const client = createMockClient();
+    let failAll = true;
+    const origDownload = fs.downloadFile;
+    fs.downloadFile = async (url, destUri, headers, signal) => {
+      if (failAll) {
+        throw new Error('java.net.UnknownHostException: Unable to resolve host "komga"');
+      }
+      return origDownload(url, destUri, headers, signal);
+    };
+
+    const manager = new DownloadManager({
+      fs,
+      storage,
+      getClient: () => client,
+      retryDelayMs: 0,
+      maxRetries: 1,
+    });
+
+    await manager.enqueueBook(makeBook('book-a'));
+    await manager.enqueueBook(makeBook('book-b'));
+    await waitForStatus(manager, 'book-a', 'error');
+    await waitForStatus(manager, 'book-b', 'error');
+    expect(manager.getBook('book-a')?.errorMessage).toContain('Palvelinta ei löytynyt');
+
+    failAll = false;
+    const retried = await manager.retryAllFailed();
+    expect(retried).toBe(2);
+    await waitForStatus(manager, 'book-a', 'completed');
+    await waitForStatus(manager, 'book-b', 'completed');
+    expect(manager.getSnapshot().completedCount).toBe(2);
   });
 });

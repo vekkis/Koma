@@ -41,6 +41,11 @@ jest.mock('expo-file-system', () => {
       this.exists = false;
       this.size = 0;
     }
+    async move(dest: MockFile) {
+      dest.exists = true;
+      dest.size = this.size;
+      this.exists = false;
+    }
     static async downloadFileAsync(_url: string, dest: MockFile) {
       dest.exists = true;
       return dest;

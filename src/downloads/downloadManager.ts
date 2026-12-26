@@ -18,6 +18,51 @@ export interface DownloadManagerOptions {
   fs?: DownloadFsAdapter;
   storage?: DownloadStorageAdapter;
   getClient: () => KomgaClient | null;
+  retryDelayMs?: number;
+  maxRetries?: number;
+}
+
+const DEFAULT_MAX_RETRIES = 3;
+const DEFAULT_RETRY_DELAY_MS = 1000;
+const PERSIST_EVERY_N_PAGES = 15;
+
+export function formatDownloadError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  if (
+    /Software caused connection abort|SocketException|ECONNRESET|Connection reset|Broken pipe/i.test(
+      raw
+    )
+  ) {
+    return 'Yhteys katkesi kesken latauksen (esim. näytön sammuessa). Jo ladatut sivut säilyvät.';
+  }
+  if (/UnknownHostException|Unable to resolve host|ENOTFOUND/i.test(raw)) {
+    return 'Palvelinta ei löytynyt. Tarkista Wi-Fi- tai VPN-yhteys.';
+  }
+  if (/timeout|timed out|AbortError/i.test(raw)) {
+    return 'Yhteys palvelimeen aikakatkaistiin. Yritä uudelleen.';
+  }
+  if (raw.includes('401') || raw.includes('403')) {
+    return 'Kirjautuminen ei kelpaa (401/403). Tarkista tili asetuksista.';
+  }
+  return raw || 'Lataus epäonnistui. Tarkista verkkoyhteys.';
+}
+
+function isNonRetryableError(err: unknown): boolean {
+  if (err && typeof err === 'object') {
+    if ('isAuthError' in err && (err as { isAuthError?: boolean }).isAuthError) {
+      return true;
+    }
+    if ('name' in err && (err as { name?: string }).name === 'AbortError') {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : '';
+  return msg === 'Cancelled' || msg.includes('401') || msg.includes('403');
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 const defaultStorage: DownloadStorageAdapter = {
@@ -53,6 +98,8 @@ export class DownloadManager {
   private readonly fs: DownloadFsAdapter;
   private readonly storage: DownloadStorageAdapter;
   private readonly getClient: () => KomgaClient | null;
+  private readonly retryDelayMs: number;
+  private readonly maxRetries: number;
 
   private books: Record<string, DownloadedBookRecord> = {};
   private queue: string[] = [];
@@ -68,6 +115,36 @@ export class DownloadManager {
     this.fs = options.fs ?? expoDownloadFsAdapter;
     this.storage = options.storage ?? defaultStorage;
     this.getClient = options.getClient;
+    this.retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+    this.maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
+  }
+
+  private async retryAsync<T>(
+    fn: () => Promise<T>,
+    signal: AbortSignal,
+    bookId: string
+  ): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < this.maxRetries; attempt++) {
+      if (this.cancelledIds.has(bookId) || signal.aborted) {
+        throw new Error('Cancelled');
+      }
+      try {
+        return await fn();
+      } catch (err) {
+        lastError = err;
+        if (
+          this.cancelledIds.has(bookId) ||
+          signal.aborted ||
+          isNonRetryableError(err) ||
+          attempt === this.maxRetries - 1
+        ) {
+          throw err;
+        }
+        await sleep(this.retryDelayMs * Math.pow(2, attempt));
+      }
+    }
+    throw lastError;
   }
 
   isSupported(): boolean {
@@ -256,6 +333,30 @@ export class DownloadManager {
     void this.processQueue();
   }
 
+  async retryAllFailed(): Promise<number> {
+    if (!this.fs.isSupported()) {
+      return 0;
+    }
+    let count = 0;
+    for (const rec of Object.values(this.books)) {
+      if (rec.status === 'error') {
+        this.cancelledIds.delete(rec.bookId);
+        rec.status = 'queued';
+        rec.errorMessage = undefined;
+        if (!this.queue.includes(rec.bookId)) {
+          this.queue.push(rec.bookId);
+        }
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      await this.persist();
+      this.emit();
+      void this.processQueue();
+    }
+    return count;
+  }
+
   async cancelDownload(bookId: string): Promise<void> {
     this.cancelledIds.add(bookId);
     this.queue = this.queue.filter((id) => id !== bookId);
@@ -326,10 +427,7 @@ export class DownloadManager {
             delete this.books[bookId];
           } else {
             record.status = 'error';
-            record.errorMessage =
-              err instanceof Error
-                ? err.message
-                : 'Lataus epäonnistui. Tarkista verkkoyhteys.';
+            record.errorMessage = formatDownloadError(err);
           }
           await this.persist();
           this.emit();
@@ -359,10 +457,10 @@ export class DownloadManager {
 
     await this.fs.ensureBookDir(bookId);
 
-    // 1. Fetch pages list if missing
+    // 1. Fetch pages list if missing (with retries)
     let pages = record.pagesSnapshot;
     if (!pages || pages.length === 0) {
-      pages = await client.getBookPages(bookId);
+      pages = await this.retryAsync(() => client.getBookPages(bookId), signal, bookId);
       if (this.cancelledIds.has(bookId)) {
         throw new Error('Cancelled');
       }
@@ -415,7 +513,11 @@ export class DownloadManager {
           downloadedCount += 1;
         } else {
           const src = client.getBookPageImage(bookId, page.number);
-          const bytes = await this.fs.downloadFile(src.uri, destUri, headers, signal);
+          const bytes = await this.retryAsync(
+            () => this.fs.downloadFile(src.uri, destUri, headers, signal),
+            signal,
+            bookId
+          );
           if (this.cancelledIds.has(bookId) || signal.aborted) {
             throw new Error('Cancelled');
           }
@@ -427,6 +529,9 @@ export class DownloadManager {
         record.pageUris = { ...pageUris };
         record.downloadedPages = downloadedCount;
         record.sizeBytes = totalBytes;
+        if (downloadedCount % PERSIST_EVERY_N_PAGES === 0) {
+          this.schedulePersist();
+        }
         this.emit();
       }
     };

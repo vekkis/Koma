@@ -41,11 +41,17 @@ function AppShell() {
       progressSyncManager.setOfflineState(online);
       if (online && previouslyOffline) {
         void progressSyncManager.flushAllPending();
+        if (useAuthStore.getState().credentials) {
+          void downloadManager.retryAllFailed();
+        }
       }
     });
 
     const handleAppState = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
+        if (useAuthStore.getState().credentials) {
+          void downloadManager.retryAllFailed();
+        }
         void progressSyncManager.flushAllPending().then(() => {
           void queryClient.invalidateQueries({ queryKey: ['keepReading'] });
           void queryClient.invalidateQueries({ queryKey: ['onDeck'] });
