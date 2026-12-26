@@ -7,6 +7,13 @@ export interface PendingProgressItem {
   clientUpdatedAt: string;
   baseServerLastModified: string | null;
   retryCount: number;
+  /** True only when the update waited offline or retried after a network error. */
+  wasOffline?: boolean;
+}
+
+export interface LastSyncedProgress {
+  page: number;
+  completed: boolean;
 }
 
 export interface SyncConflict {
@@ -43,7 +50,8 @@ export type ConflictDecision =
 export function resolveProgressConflict(
   local: PendingProgressItem,
   server: ReadProgressDto | null,
-  isBookCurrentlyOpen: boolean
+  isBookCurrentlyOpen: boolean,
+  lastSynced?: LastSyncedProgress | null
 ): ConflictDecision {
   // No server progress exists yet -> safe to push local progress.
   if (!server) {
@@ -52,6 +60,16 @@ export function resolveProgressConflict(
 
   // Server has not changed since we started reading from this base -> safe to push.
   if (server.lastModified === local.baseServerLastModified) {
+    return { action: 'push_local' };
+  }
+
+  // Server state matches the last progress THIS device successfully wrote (self-echo)
+  // -> safe to push newer local page without raising a conflict.
+  if (
+    lastSynced &&
+    server.page === lastSynced.page &&
+    server.completed === lastSynced.completed
+  ) {
     return { action: 'push_local' };
   }
 

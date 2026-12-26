@@ -91,4 +91,14 @@ describe('conflictResolver', () => {
       expect(decision.serverCompleted).toBe(true);
     }
   });
+
+  test('ignores self-echo when server matches lastSynced state written by this device', () => {
+    const decision = resolveProgressConflict(
+      makeLocal({ page: 13, baseServerLastModified: '2026-12-26T10:00:00.000Z' }),
+      makeServer({ page: 12, completed: false, lastModified: '2026-12-26T10:00:05.000Z' }),
+      true,
+      { page: 12, completed: false }
+    );
+    expect(decision).toEqual({ action: 'push_local' });
+  });
 });

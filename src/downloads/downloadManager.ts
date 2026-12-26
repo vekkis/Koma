@@ -89,6 +89,33 @@ export class DownloadManager {
     return this.books[bookId] ?? null;
   }
 
+  /**
+   * Keeps a downloaded book's cached readProgress snapshot up to date so
+   * reopening it offline always resumes at the latest page read.
+   */
+  async updateBookReadProgress(
+    bookId: string,
+    page: number,
+    completed: boolean,
+    timestamp?: string
+  ): Promise<void> {
+    const rec = this.books[bookId];
+    if (!rec) return;
+    const now = timestamp ?? new Date().toISOString();
+    rec.bookSnapshot = {
+      ...rec.bookSnapshot,
+      readProgress: {
+        page,
+        completed,
+        readDate: now,
+        created: rec.bookSnapshot.readProgress?.created ?? now,
+        lastModified: now,
+      },
+    };
+    await this.persist();
+    this.emit();
+  }
+
   private emit(): void {
     const snap = this.getSnapshot();
     for (const listener of this.listeners) {

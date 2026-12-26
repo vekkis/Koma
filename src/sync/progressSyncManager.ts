@@ -3,6 +3,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { create } from 'zustand';
 
 import type { KomgaClient } from '@/api/komgaClient';
+import type { ReadProgressDto } from '@/api/types';
 import {
   type PendingProgressItem,
   type SyncConflict,
@@ -93,6 +94,10 @@ export class ProgressSyncManager {
 
   private pendingMap: Record<string, PendingProgressItem> = {};
   private conflicts: Record<string, SyncConflict> = {};
+  private lastSyncedByBook: Record<
+    string,
+    { page: number; completed: boolean; serverLastModified: string | null }
+  > = {};
   private status: SyncStatus = 'synced';
   private lastSyncedAt: string | null = null;
   private lastError: string | null = null;
@@ -160,6 +165,10 @@ export class ProgressSyncManager {
       if (rawQueue) {
         const parsed = JSON.parse(rawQueue) as Record<string, PendingProgressItem>;
         if (parsed && typeof parsed === 'object') {
+          for (const rec of Object.values(parsed)) {
+            // Any item persisted from a previous session should verify against server first
+            rec.wasOffline = true;
+          }
           this.pendingMap = parsed;
         }
       }
@@ -192,6 +201,22 @@ export class ProgressSyncManager {
     return this.conflicts[bookId] ?? null;
   }
 
+  /**
+   * Records the latest server progress known for a book so subsequent checks
+   * can distinguish our own writes from genuine updates made on another device.
+   */
+  recordKnownServerState(
+    bookId: string,
+    progress: ReadProgressDto | null | undefined
+  ): void {
+    if (!progress) return;
+    this.lastSyncedByBook[bookId] = {
+      page: progress.page,
+      completed: progress.completed,
+      serverLastModified: progress.lastModified,
+    };
+  }
+
   setOfflineState(online: boolean): void {
     if (!online) {
       this.status = Object.keys(this.pendingMap).length > 0 ? 'offline' : 'offline';
@@ -218,6 +243,7 @@ export class ProgressSyncManager {
         ? existing.baseServerLastModified
         : input.baseServerLastModified,
       retryCount: existing ? existing.retryCount : 0,
+      wasOffline: existing?.wasOffline ?? this.status === 'offline',
     };
 
     this.pendingMap[input.bookId] = item;
@@ -300,6 +326,8 @@ export class ProgressSyncManager {
 
     const online = await this.isOnlineFn();
     if (!online) {
+      pending.wasOffline = true;
+      await this.persist();
       this.status = 'offline';
       this.emit();
       return;
@@ -309,7 +337,8 @@ export class ProgressSyncManager {
     this.emit();
 
     const shouldCheckConflict =
-      !opts?.forcePush && (opts?.checkConflict || pending.retryCount > 0);
+      !opts?.forcePush &&
+      (opts?.checkConflict || Boolean(pending.wasOffline) || pending.retryCount > 0);
 
     try {
       if (shouldCheckConflict) {
@@ -317,10 +346,16 @@ export class ProgressSyncManager {
         const decision = resolveProgressConflict(
           pending,
           freshBook.readProgress,
-          opts?.isBookOpen ?? this.openBookId === bookId
+          opts?.isBookOpen ?? this.openBookId === bookId,
+          this.lastSyncedByBook[bookId]
         );
 
         if (decision.action === 'accept_server') {
+          this.lastSyncedByBook[bookId] = {
+            page: decision.serverPage,
+            completed: decision.serverCompleted,
+            serverLastModified: decision.serverLastModified,
+          };
           delete this.pendingMap[bookId];
           delete this.conflicts[bookId];
           this.lastSyncedAt = new Date().toISOString();
@@ -366,12 +401,18 @@ export class ProgressSyncManager {
       const latest = this.pendingMap[bookId];
       const pushedPage = pending.page;
       const pushedCompleted = pending.completed;
+      this.lastSyncedByBook[bookId] = {
+        page: pushedPage,
+        completed: pushedCompleted,
+        serverLastModified: null,
+      };
       if (latest && latest.clientUpdatedAt === pending.clientUpdatedAt) {
         delete this.pendingMap[bookId];
         delete this.conflicts[bookId];
       } else if (latest) {
-        // Newer update arrived during request; retry count resets
+        // Newer update arrived during request; reset retry & offline flags
         latest.retryCount = 0;
+        latest.wasOffline = false;
       }
 
       this.lastSyncedAt = new Date().toISOString();
@@ -397,6 +438,9 @@ export class ProgressSyncManager {
       const current = this.pendingMap[bookId];
       if (current) {
         current.retryCount += 1;
+        if (isNetworkError(err)) {
+          current.wasOffline = true;
+        }
         await this.persist();
 
         const backoffMs = Math.min(
@@ -448,9 +492,11 @@ export class ProgressSyncManager {
       for (const bookId of bookIds) {
         // Skip unresolved conflicts until the user chooses
         if (this.conflicts[bookId]) continue;
+        const item = this.pendingMap[bookId];
+        if (!item) continue;
         await this.flushBookNow(bookId, {
           isBookOpen: this.openBookId === bookId,
-          checkConflict: true,
+          checkConflict: Boolean(item.wasOffline) || item.retryCount > 0,
         });
         if (this.status === 'error' && this.lastError?.includes('401')) {
           break;
@@ -481,6 +527,11 @@ export class ProgressSyncManager {
     delete this.conflicts[bookId];
 
     if (choice === 'use_server') {
+      this.lastSyncedByBook[bookId] = {
+        page: conflict.serverPage,
+        completed: conflict.serverCompleted,
+        serverLastModified: conflict.serverLastModified,
+      };
       delete this.pendingMap[bookId];
       this.clearTimer(this.debounceTimers, bookId);
       this.clearTimer(this.retryTimers, bookId);
@@ -504,6 +555,7 @@ export class ProgressSyncManager {
       clientUpdatedAt: new Date().toISOString(),
       baseServerLastModified: conflict.serverLastModified,
       retryCount: 0,
+      wasOffline: false,
     };
     await this.persist();
     await this.flushBookNow(bookId, { forcePush: true });
@@ -511,7 +563,8 @@ export class ProgressSyncManager {
 
   /**
    * Checks a freshly fetched book's server progress against an open reader session.
-   * Surfaces a conflict banner if another device moved the page since we started.
+   * Ignores our own in-flight or previously synced writes so single-device reading
+   * never triggers false conflict banners.
    */
   detectRemoteProgressChange(params: {
     bookId: string;
@@ -528,10 +581,33 @@ export class ProgressSyncManager {
     ) {
       return null;
     }
+
+    // Ignore while a normal online update from this device is in flight
+    const pending = this.pendingMap[params.bookId];
+    if (pending && !pending.wasOffline) {
+      return null;
+    }
+
+    // Ignore echo of the exact progress THIS device last synced to Komga
+    const lastSynced = this.lastSyncedByBook[params.bookId];
+    if (
+      lastSynced &&
+      params.serverPage === lastSynced.page &&
+      params.serverCompleted === lastSynced.completed
+    ) {
+      lastSynced.serverLastModified = params.serverLastModified;
+      return null;
+    }
+
     if (
       params.serverPage === params.currentLocalPage &&
       params.serverCompleted === params.currentLocalCompleted
     ) {
+      this.lastSyncedByBook[params.bookId] = {
+        page: params.serverPage,
+        completed: params.serverCompleted,
+        serverLastModified: params.serverLastModified,
+      };
       return null;
     }
 

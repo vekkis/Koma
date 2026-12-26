@@ -14,6 +14,7 @@ import {
 import type { BookDto } from '@/api/types';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useDownloadStore } from '@/downloads/downloadManager';
+import { downloadManager } from '@/downloads/downloadService';
 import { isBookFullyDownloaded } from '@/downloads/localFirst';
 import {
   useBook,
@@ -79,6 +80,7 @@ export default function ReaderScreen() {
   const baseServerLastModifiedRef = useRef<string | null>(null);
   const currentPageRef = useRef<number>(1);
   const initializedBookRef = useRef<string | null>(null);
+  const hasUserTurnedPageRef = useRef<boolean>(false);
 
   const book = bookQuery.data ?? downloadedBook?.bookSnapshot ?? undefined;
   const pages =
@@ -90,6 +92,7 @@ export default function ReaderScreen() {
   // Reset page state when switching directly to a sibling book
   useEffect(() => {
     initializedBookRef.current = null;
+    hasUserTurnedPageRef.current = false;
     setCurrentPage(null);
   }, [bookId]);
 
@@ -144,7 +147,7 @@ export default function ReaderScreen() {
           .getBook(bookId)
           .then((fresh) => {
             if (!fresh.readProgress) return;
-            progressSyncManager.detectRemoteProgressChange({
+            const conflict = progressSyncManager.detectRemoteProgressChange({
               bookId,
               currentLocalPage: currentPageRef.current,
               currentLocalCompleted:
@@ -154,6 +157,9 @@ export default function ReaderScreen() {
               serverCompleted: fresh.readProgress.completed,
               serverLastModified: fresh.readProgress.lastModified,
             });
+            if (!conflict) {
+              baseServerLastModifiedRef.current = fresh.readProgress.lastModified;
+            }
           })
           .catch(() => {
             // offline resume is fine
@@ -216,11 +222,13 @@ export default function ReaderScreen() {
     const pending = progressSyncManager.getPendingForBook(bookId);
     const serverProgress = book.readProgress;
     baseServerLastModifiedRef.current = serverProgress?.lastModified ?? null;
+    progressSyncManager.recordKnownServerState(bookId, serverProgress);
 
     let startPage = 1;
     if (pending) {
       startPage = pending.page;
       if (
+        pending.wasOffline &&
         serverProgress &&
         serverProgress.lastModified !== pending.baseServerLastModified &&
         (serverProgress.page !== pending.page ||
@@ -243,6 +251,35 @@ export default function ReaderScreen() {
     currentPageRef.current = startPage;
     setCurrentPage(startPage);
   }, [book, bookId]);
+
+  // If a downloaded book opened immediately from local snapshot and fresh server
+  // progress arrives before the user turns a page, sync silently without warning.
+  useEffect(() => {
+    const freshProgress = bookQuery.data?.readProgress;
+    if (
+      !bookId ||
+      !freshProgress ||
+      hasUserTurnedPageRef.current ||
+      initializedBookRef.current !== bookId
+    ) {
+      return;
+    }
+    if (progressSyncManager.getPendingForBook(bookId)) {
+      return;
+    }
+    baseServerLastModifiedRef.current = freshProgress.lastModified;
+    progressSyncManager.recordKnownServerState(bookId, freshProgress);
+    const targetPage = freshProgress.completed ? 1 : Math.max(1, freshProgress.page);
+    if (targetPage !== currentPageRef.current) {
+      currentPageRef.current = targetPage;
+      setCurrentPage(targetPage);
+      if (isWebtoon) {
+        webtoonRef.current?.goToPage(targetPage, false);
+      } else {
+        pagedRef.current?.goToPage(targetPage, false);
+      }
+    }
+  }, [bookQuery.data, bookId, isWebtoon]);
 
   // Prefetch surrounding pages only when NOT fully downloaded locally
   useEffect(() => {
@@ -268,11 +305,13 @@ export default function ReaderScreen() {
   const reportPageProgress = useCallback(
     (pageNumber: number) => {
       if (!bookId || totalPages <= 0) return;
+      hasUserTurnedPageRef.current = true;
       const clamped = Math.max(1, Math.min(totalPages, pageNumber));
       currentPageRef.current = clamped;
       setCurrentPage(clamped);
 
       const completed = clamped >= totalPages;
+      void downloadManager.updateBookReadProgress(bookId, clamped, completed);
       void progressSyncManager.enqueueProgress({
         bookId,
         page: clamped,
@@ -349,9 +388,9 @@ export default function ReaderScreen() {
 
   const handleResolveConflict = async (choice: 'use_server' | 'use_local') => {
     if (!bookId || !activeConflict) return;
+    baseServerLastModifiedRef.current = activeConflict.serverLastModified;
     await progressSyncManager.resolveConflictChoice(bookId, choice);
     if (choice === 'use_server') {
-      baseServerLastModifiedRef.current = activeConflict.serverLastModified;
       const targetPage = activeConflict.serverCompleted
         ? totalPages
         : Math.max(1, activeConflict.serverPage);

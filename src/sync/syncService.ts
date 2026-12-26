@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 
 import { useAuthStore } from '@/auth/authStore';
+import { downloadManager } from '@/downloads/downloadService';
 import { ProgressSyncManager, useSyncStore } from './progressSyncManager';
 
 export const queryClient = new QueryClient({
@@ -25,7 +26,13 @@ export const queryClient = new QueryClient({
 
 export const progressSyncManager = new ProgressSyncManager({
   getClient: () => useAuthStore.getState().client,
-  onProgressSynced: (bookId) => {
+  onProgressSynced: (bookId, page, completed, lastModified) => {
+    void downloadManager.updateBookReadProgress(
+      bookId,
+      page,
+      completed,
+      lastModified ?? undefined
+    );
     void queryClient.invalidateQueries({ queryKey: ['book', bookId] });
     void queryClient.invalidateQueries({ queryKey: ['keepReading'] });
     void queryClient.invalidateQueries({ queryKey: ['onDeck'] });
