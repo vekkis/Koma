@@ -72,7 +72,7 @@ export class KomgaClient {
   constructor(credentials: AuthCredentials, options?: KomgaClientOptions) {
     this.baseUrl = normalizeServerUrl(credentials.serverUrl);
     this.authHeaders = buildAuthHeaders(credentials);
-    this.fetchFn = options?.fetchFn ?? fetch;
+    this.fetchFn = options?.fetchFn ?? ((input, init) => globalThis.fetch(input, init));
     this.timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
@@ -94,7 +94,8 @@ export class KomgaClient {
         ...(init?.headers as Record<string, string> | undefined),
       };
 
-      const response = await this.fetchFn(`${this.baseUrl}${path}`, {
+      const doFetch = this.fetchFn;
+      const response = await doFetch(`${this.baseUrl}${path}`, {
         ...init,
         headers,
         signal: controller.signal,

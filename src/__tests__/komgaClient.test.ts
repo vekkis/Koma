@@ -116,4 +116,20 @@ describe('KomgaClient & auth helpers', () => {
       isAuthError: true,
     } satisfies Partial<KomgaApiError>);
   });
+
+  test('invokes fetchFn without binding this to KomgaClient (prevents browser Illegal invocation)', async () => {
+    let capturedThis: unknown = 'unset';
+    const strictFetch = function (this: unknown) {
+      capturedThis = this;
+      return Promise.resolve(jsonResponse({ id: 'u1', email: 'a@b.c', roles: [], sharedAllLibraries: true, sharedLibrariesIds: [] }));
+    } as unknown as typeof fetch;
+
+    const client = new KomgaClient(
+      { serverUrl: 'http://komga:25600', authType: 'apiKey', apiKey: 'abc' },
+      { fetchFn: strictFetch }
+    );
+
+    await client.getMe();
+    expect(capturedThis).not.toBe(client);
+  });
 });
