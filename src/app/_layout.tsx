@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef } from 'react';
-import { AppState, type AppStateStatus, StyleSheet } from 'react-native';
+import { AppState, type AppStateStatus, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { LoadingView } from '@/components/StateViews';
 import { downloadManager } from '@/downloads/downloadService';
 import { progressSyncManager, queryClient } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
+import { useUpdateStore } from '@/updater/updateStore';
 
 function AppShell() {
   const router = useRouter();
@@ -65,6 +66,15 @@ function AppShell() {
       unsubNet();
       appStateSub.remove();
     };
+  }, []);
+
+  // Check for in-app Android APK updates silently shortly after launch
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const timer = setTimeout(() => {
+      void useUpdateStore.getState().checkForUpdates(true);
+    }, 2500);
+    return () => clearTimeout(timer);
   }, []);
 
   // Auth gate redirect

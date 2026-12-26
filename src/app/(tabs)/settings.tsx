@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,10 +22,12 @@ import { downloadManager } from '@/downloads/downloadService';
 import { formatBytes } from '@/downloads/localFirst';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
-import { type FitMode, type SpreadMode, useSettingsStore } from '@/store/settingsStore';
+import { type FitMode, type SpreadMode, clampAutoDownloadCount, useSettingsStore } from '@/store/settingsStore';
 import { useSyncStore } from '@/sync/progressSyncManager';
 import { progressSyncManager, queryClient } from '@/sync/syncService';
 import { colors, type ReaderBackgroundTheme, readerThemes } from '@/theme/colors';
+import { getCurrentAppVersion } from '@/updater/githubUpdater';
+import { useUpdateStore } from '@/updater/updateStore';
 
 function SegmentedRow<T extends string>({
   options,
@@ -67,7 +71,21 @@ export default function SettingsScreen() {
   const syncStatus = useSyncStore();
   const downloadCount = useDownloadStore((s) => s.completedCount);
   const downloadBytes = useDownloadStore((s) => s.totalBytes);
+  const updateState = useUpdateStore();
   const [cacheMessage, setCacheMessage] = useState<string | null>(null);
+  const [autoCountDraft, setAutoCountDraft] = useState(
+    String(settings.autoDownloadNextCount)
+  );
+
+  useEffect(() => {
+    setAutoCountDraft(String(settings.autoDownloadNextCount));
+  }, [settings.autoDownloadNextCount]);
+
+  const applyAutoDownloadCount = (nextValue: number) => {
+    const clamped = clampAutoDownloadCount(nextValue);
+    settings.setDefaults({ autoDownloadNextCount: clamped });
+    setAutoCountDraft(String(clamped));
+  };
 
   const handleSyncNow = async () => {
     await progressSyncManager.flushAllPending();
@@ -270,6 +288,88 @@ export default function SettingsScreen() {
             {downloadCount} ({formatBytes(downloadBytes)})
           </Text>
         </View>
+
+        <View style={styles.divider} />
+
+        <Text style={styles.label}>
+          Automaattinen lataus (seuraavat lukemattomat)
+        </Text>
+        <Text style={styles.hint}>
+          Lataa automaattisesti valitun määrän seuraavia lukemattomia kirjoja
+          sarjasta lukemisen aikana (0 = pois). Voit myös asettaa sarjakohtaisen
+          määrän sarjan sivulla.
+        </Text>
+
+        <SegmentedRow
+          value={String(settings.autoDownloadNextCount)}
+          onChange={(v) => applyAutoDownloadCount(Number(v))}
+          options={[
+            { value: '0', label: 'Pois' },
+            { value: '1', label: '1' },
+            { value: '3', label: '3' },
+            { value: '5', label: '5' },
+            { value: '10', label: '10' },
+          ]}
+        />
+
+        <View style={styles.stepperRow}>
+          <Text style={styles.infoLabel}>Oma määrä (0–50)</Text>
+          <View style={styles.stepperControls}>
+            <Pressable
+              style={styles.stepperBtn}
+              onPress={() =>
+                applyAutoDownloadCount(settings.autoDownloadNextCount - 1)
+              }
+            >
+              <Ionicons name="remove" size={18} color={colors.text} />
+            </Pressable>
+            <TextInput
+              style={styles.stepperInput}
+              value={autoCountDraft}
+              onChangeText={(text) => {
+                const digits = text.replace(/[^0-9]/g, '');
+                setAutoCountDraft(digits);
+                if (digits !== '') {
+                  const parsed = Number(digits);
+                  if (Number.isFinite(parsed)) {
+                    settings.setDefaults({
+                      autoDownloadNextCount: clampAutoDownloadCount(parsed),
+                    });
+                  }
+                }
+              }}
+              onBlur={() =>
+                applyAutoDownloadCount(
+                  autoCountDraft === '' ? 0 : Number(autoCountDraft)
+                )
+              }
+              keyboardType="number-pad"
+              maxLength={2}
+              selectTextOnFocus
+            />
+            <Pressable
+              style={styles.stepperBtn}
+              onPress={() =>
+                applyAutoDownloadCount(settings.autoDownloadNextCount + 1)
+              }
+            >
+              <Ionicons name="add" size={18} color={colors.text} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.switchRow}>
+          <Text style={styles.label}>Automaattinen lataus vain Wi-Fi:ssä</Text>
+          <Switch
+            value={settings.autoDownloadWifiOnly}
+            onValueChange={(v) =>
+              settings.setDefaults({ autoDownloadWifiOnly: v })
+            }
+            trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
+
         <Pressable
           style={styles.secondaryBtn}
           onPress={() => router.push('/(tabs)/downloads')}
@@ -299,6 +399,96 @@ export default function SettingsScreen() {
             <Text style={styles.logoutText}>Poista kaikki ladatut kirjat</Text>
           </Pressable>
         ) : null}
+      </View>
+
+      {/* App updates */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Sovelluksen päivitykset</Text>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Nykyinen versio</Text>
+          <Text style={styles.infoValue}>v{getCurrentAppVersion()}</Text>
+        </View>
+
+        {updateState.status === 'checking' ? (
+          <Text style={styles.hint}>Tarkistetaan päivityksiä…</Text>
+        ) : updateState.status === 'up_to_date' ? (
+          <Text style={styles.updateSuccessText}>Käytössä on uusin versio.</Text>
+        ) : updateState.status === 'available' && updateState.updateInfo ? (
+          <View style={styles.updateDetails}>
+            <Text style={styles.updateHighlight}>
+              Uusi versio saatavilla: {updateState.updateInfo.latestTag}
+              {updateState.updateInfo.apkSizeBytes > 0
+                ? ` (${formatBytes(updateState.updateInfo.apkSizeBytes)})`
+                : ''}
+            </Text>
+            {updateState.updateInfo.releaseNotes ? (
+              <Text style={styles.hint} numberOfLines={4}>
+                {updateState.updateInfo.releaseNotes}
+              </Text>
+            ) : null}
+          </View>
+        ) : updateState.status === 'downloading' && updateState.progress ? (
+          <View style={styles.updateDetails}>
+            <Text style={styles.hint}>
+              Ladataan päivitystä:{' '}
+              {formatBytes(updateState.progress.bytesWritten)}
+              {updateState.progress.totalBytes > 0
+                ? ` / ${formatBytes(updateState.progress.totalBytes)}`
+                : ''}
+              {` • ${updateState.progress.percent}%`}
+            </Text>
+            <View style={styles.updateProgressTrack}>
+              <View
+                style={[
+                  styles.updateProgressFill,
+                  { width: `${updateState.progress.percent}%` },
+                ]}
+              />
+            </View>
+          </View>
+        ) : updateState.status === 'installing' ? (
+          <Text style={styles.hint}>Avataan Androidin asennusohjelmaa…</Text>
+        ) : updateState.status === 'error' && updateState.errorMessage ? (
+          <Text style={styles.errorText}>{updateState.errorMessage}</Text>
+        ) : null}
+
+        {updateState.status === 'available' && updateState.updateInfo ? (
+          <Pressable
+            style={styles.primaryBtn}
+            onPress={() => void updateState.downloadAndInstall()}
+          >
+            <Ionicons
+              name="download-outline"
+              size={18}
+              color={colors.textOnPrimary}
+            />
+            <Text style={styles.primaryBtnText}>
+              {Platform.OS === 'android'
+                ? `Lataa ja asenna ${updateState.updateInfo.latestTag}`
+                : `Avaa julkaisu ${updateState.updateInfo.latestTag}`}
+            </Text>
+          </Pressable>
+        ) : updateState.status === 'downloading' ? (
+          <Pressable
+            style={styles.logoutBtn}
+            onPress={() => updateState.cancelDownload()}
+          >
+            <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
+            <Text style={styles.logoutText}>Peruuta lataus</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            style={[
+              styles.secondaryBtn,
+              updateState.status === 'checking' && styles.btnDisabled,
+            ]}
+            disabled={updateState.status === 'checking'}
+            onPress={() => void updateState.checkForUpdates(false)}
+          >
+            <Ionicons name="refresh-outline" size={18} color={colors.primaryLight} />
+            <Text style={styles.secondaryBtnText}>Tarkista päivitykset</Text>
+          </Pressable>
+        )}
       </View>
     </ScrollView>
   );
@@ -431,5 +621,84 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 14,
     fontWeight: '700',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 2,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stepperControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stepperBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperInput: {
+    width: 48,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 0,
+  },
+  updateDetails: {
+    gap: 6,
+  },
+  updateHighlight: {
+    color: colors.primaryLight,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  updateSuccessText: {
+    color: colors.success,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  updateProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.surfaceMuted,
+    overflow: 'hidden',
+  },
+  updateProgressFill: {
+    height: '100%',
+    backgroundColor: colors.primaryLight,
+  },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  primaryBtnText: {
+    color: colors.textOnPrimary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  btnDisabled: {
+    opacity: 0.6,
   },
 });

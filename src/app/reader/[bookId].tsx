@@ -13,6 +13,7 @@ import {
 
 import type { BookDto } from '@/api/types';
 import { ErrorView, LoadingView } from '@/components/StateViews';
+import { runAutoDownloadForSeries } from '@/downloads/autoDownload';
 import { useDownloadStore } from '@/downloads/downloadManager';
 import { downloadManager } from '@/downloads/downloadService';
 import { isBookFullyDownloaded } from '@/downloads/localFirst';
@@ -41,6 +42,7 @@ import {
 } from '@/reader/spreadEngine';
 import { resolveTapAction } from '@/reader/tapZones';
 import {
+  resolveEffectiveAutoDownloadCount,
   resolveEffectiveReaderPrefs,
   useSettingsStore,
 } from '@/store/settingsStore';
@@ -84,6 +86,7 @@ export default function ReaderScreen() {
   const currentPageRef = useRef<number>(1);
   const initializedBookRef = useRef<string | null>(null);
   const hasUserTurnedPageRef = useRef<boolean>(false);
+  const autoDownloadTriggerRef = useRef<string | null>(null);
 
   const book = bookQuery.data ?? downloadedBook?.bookSnapshot ?? undefined;
   // Prefer local pagesSnapshot first for downloaded books so array reference never churns mid-read
@@ -117,6 +120,38 @@ export default function ReaderScreen() {
       downloadedBook?.seriesReadingDirection,
     ]
   );
+
+  const effectiveAutoDownloadCount = resolveEffectiveAutoDownloadCount(
+    settings,
+    book?.seriesId
+  );
+  const seriesReadingDirection =
+    seriesQuery.data?.metadata?.readingDirection ??
+    downloadedBook?.seriesReadingDirection;
+
+  // Automatically keep the next N unread books downloaded while reading
+  useEffect(() => {
+    if (!book?.seriesId || !bookId || effectiveAutoDownloadCount <= 0) return;
+    const key = `${bookId}:open:${effectiveAutoDownloadCount}`;
+    if (autoDownloadTriggerRef.current === key) return;
+    autoDownloadTriggerRef.current = key;
+    void runAutoDownloadForSeries({
+      seriesId: book.seriesId,
+      afterBookId: bookId,
+      count: effectiveAutoDownloadCount,
+      wifiOnly: settings.autoDownloadWifiOnly,
+      seriesReadingDirection,
+      client,
+      downloadManager,
+    });
+  }, [
+    book?.seriesId,
+    bookId,
+    effectiveAutoDownloadCount,
+    settings.autoDownloadWifiOnly,
+    seriesReadingDirection,
+    client,
+  ]);
 
   const isTabletLandscape = width > height && width >= 768;
   const effectiveSpreadMode: 'single' | 'double' =
@@ -342,9 +377,32 @@ export default function ReaderScreen() {
 
       if (completed) {
         void progressSyncManager.flushBookNow(bookId, { isBookOpen: true });
+        if (book?.seriesId && effectiveAutoDownloadCount > 0) {
+          const doneKey = `${bookId}:done:${effectiveAutoDownloadCount}`;
+          if (autoDownloadTriggerRef.current !== doneKey) {
+            autoDownloadTriggerRef.current = doneKey;
+            void runAutoDownloadForSeries({
+              seriesId: book.seriesId,
+              afterBookId: bookId,
+              count: effectiveAutoDownloadCount,
+              wifiOnly: settings.autoDownloadWifiOnly,
+              seriesReadingDirection,
+              client,
+              downloadManager,
+            });
+          }
+        }
       }
     },
-    [bookId, totalPages]
+    [
+      bookId,
+      totalPages,
+      book?.seriesId,
+      effectiveAutoDownloadCount,
+      settings.autoDownloadWifiOnly,
+      seriesReadingDirection,
+      client,
+    ]
   );
 
   const handleSpreadChange = useCallback(

@@ -14,6 +14,7 @@ import type { BookDto } from '@/api/types';
 import { BookCard } from '@/components/BookCard';
 import { EmptyState, ErrorView, LoadingView } from '@/components/StateViews';
 import { SyncStatusBadge } from '@/components/SyncStatusBadge';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import {
   useKeepReading,
   useLatestBooks,
@@ -108,6 +109,8 @@ export default function HomeScreen() {
         <Text style={styles.heading}>Koma</Text>
         <SyncStatusBadge onPress={() => void progressSyncManager.flushAllPending()} />
       </View>
+
+      <UpdateBanner horizontalPadding={horizontalPadding} />
 
       {isLoading ? (
         <LoadingView label="Haetaan lukutilannetta…" />

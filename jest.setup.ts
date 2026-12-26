@@ -23,11 +23,25 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(async () => undefined),
 }));
 
+jest.mock('expo-intent-launcher', () => ({
+  startActivityAsync: jest.fn(async () => ({ resultCode: 0 })),
+}));
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { version: '1.0.4' } },
+}));
+
+jest.mock('expo-linking', () => ({
+  openURL: jest.fn(async () => true),
+}));
+
 jest.mock('expo-file-system', () => {
   class MockFile {
     uri: string;
     exists = false;
     size = 0;
+    contentUri = 'content://com.vekkis.koma.provider/mock-cache/koma-update.apk';
     constructor(...parts: Array<string | { uri: string }>) {
       this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
     }

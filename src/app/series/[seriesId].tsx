@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -9,6 +9,7 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
@@ -16,6 +17,10 @@ import type { BookDto } from '@/api/types';
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
 import { DownloadButton } from '@/components/DownloadButton';
 import { ErrorView, LoadingView } from '@/components/StateViews';
+import {
+  downloadNextUnreadFromSeries,
+  runAutoDownloadForSeries,
+} from '@/downloads/autoDownload';
 import { useDownloadStore } from '@/downloads/downloadManager';
 import { downloadManager } from '@/downloads/downloadService';
 import { isBookFullyDownloaded } from '@/downloads/localFirst';
@@ -25,7 +30,12 @@ import {
   useSeriesBooks,
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
-import { mapKomgaDirection } from '@/store/settingsStore';
+import {
+  clampAutoDownloadCount,
+  mapKomgaDirection,
+  resolveEffectiveAutoDownloadCount,
+  useSettingsStore,
+} from '@/store/settingsStore';
 import { queryClient } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
 
@@ -52,6 +62,79 @@ export default function SeriesDetailScreen() {
   const books = booksQuery.data?.content ?? [];
   const resumeBook = useMemo(() => pickResumeBook(books), [books]);
   const downloadedMap = useDownloadStore((s) => s.books);
+  const globalAutoCount = useSettingsStore((s) => s.autoDownloadNextCount);
+  const autoDownloadWifiOnly = useSettingsStore((s) => s.autoDownloadWifiOnly);
+  const seriesOverrideCount = useSettingsStore((s) =>
+    seriesId ? s.seriesOverrides[seriesId]?.autoDownloadNextCount : undefined
+  );
+  const setSeriesOverride = useSettingsStore((s) => s.setSeriesOverride);
+  const effectiveAutoCount = resolveEffectiveAutoDownloadCount(
+    useSettingsStore.getState(),
+    seriesId
+  );
+
+  const [batchCount, setBatchCount] = useState<number>(
+    effectiveAutoCount > 0 ? effectiveAutoCount : 3
+  );
+  const [batchDraft, setBatchDraft] = useState<string>(
+    String(effectiveAutoCount > 0 ? effectiveAutoCount : 3)
+  );
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (effectiveAutoCount > 0) {
+      setBatchCount(effectiveAutoCount);
+      setBatchDraft(String(effectiveAutoCount));
+    }
+  }, [effectiveAutoCount]);
+
+  const applyBatchCount = (next: number) => {
+    const clamped = Math.max(1, Math.min(50, Math.round(next || 1)));
+    setBatchCount(clamped);
+    setBatchDraft(String(clamped));
+  };
+
+  const applySeriesAutoCount = (next: number | undefined) => {
+    if (!seriesId) return;
+    const clamped =
+      next === undefined ? undefined : clampAutoDownloadCount(next);
+    setSeriesOverride(seriesId, { autoDownloadNextCount: clamped });
+    if (clamped !== undefined && clamped > 0 && series && client) {
+      void runAutoDownloadForSeries({
+        seriesId,
+        count: clamped,
+        wifiOnly: autoDownloadWifiOnly,
+        seriesReadingDirection: series.metadata?.readingDirection,
+        client,
+        downloadManager,
+        books,
+      });
+    }
+  };
+
+  const handleDownloadNextUnread = async () => {
+    if (Platform.OS === 'web') {
+      Alert.alert(
+        'Offline-lataus',
+        'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+      );
+      return;
+    }
+    if (!series) return;
+    const added = await downloadNextUnreadFromSeries({
+      books,
+      count: batchCount,
+      seriesReadingDirection: series.metadata?.readingDirection,
+      downloadManager,
+    });
+    if (added > 0) {
+      setBatchMessage(`Lisättiin ${added} kirjaa latausjonoon.`);
+    } else {
+      setBatchMessage('Kaikki seuraavat lukemattomat kirjat on jo ladattu.');
+    }
+    setTimeout(() => setBatchMessage(null), 4000);
+  };
+
   const downloadedCountInSeries = useMemo(
     () => books.filter((b) => isBookFullyDownloaded(downloadedMap[b.id])).length,
     [books, downloadedMap]
@@ -224,6 +307,125 @@ export default function SeriesDetailScreen() {
                 <Ionicons name="refresh-outline" size={20} color={colors.textSecondary} />
               </Pressable>
             </View>
+
+            {Platform.OS !== 'web' ? (
+              <View style={styles.autoCard}>
+                <Text style={styles.autoCardTitle}>
+                  Lataa seuraavat lukemattomat
+                </Text>
+
+                <View style={styles.autoRow}>
+                  <View style={styles.stepperControls}>
+                    <Pressable
+                      style={styles.stepperBtn}
+                      onPress={() => applyBatchCount(batchCount - 1)}
+                    >
+                      <Ionicons name="remove" size={16} color={colors.text} />
+                    </Pressable>
+                    <TextInput
+                      style={styles.stepperInput}
+                      value={batchDraft}
+                      onChangeText={(text) => {
+                        const digits = text.replace(/[^0-9]/g, '');
+                        setBatchDraft(digits);
+                        if (digits !== '') {
+                          const parsed = Number(digits);
+                          if (Number.isFinite(parsed) && parsed >= 1) {
+                            setBatchCount(Math.min(50, Math.round(parsed)));
+                          }
+                        }
+                      }}
+                      onBlur={() =>
+                        applyBatchCount(
+                          batchDraft === '' ? batchCount : Number(batchDraft)
+                        )
+                      }
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      selectTextOnFocus
+                    />
+                    <Pressable
+                      style={styles.stepperBtn}
+                      onPress={() => applyBatchCount(batchCount + 1)}
+                    >
+                      <Ionicons name="add" size={16} color={colors.text} />
+                    </Pressable>
+                  </View>
+
+                  <Pressable
+                    style={styles.batchDownloadBtn}
+                    onPress={() => void handleDownloadNextUnread()}
+                  >
+                    <Ionicons
+                      name="cloud-download-outline"
+                      size={16}
+                      color={colors.primaryLight}
+                    />
+                    <Text style={styles.batchDownloadBtnText}>
+                      Lataa seuraavat {batchCount}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {batchMessage ? (
+                  <Text style={styles.batchMessage}>{batchMessage}</Text>
+                ) : null}
+
+                <View style={styles.autoDivider} />
+
+                <View style={styles.autoOverrideRow}>
+                  <View style={styles.autoOverrideText}>
+                    <Text style={styles.autoOverrideLabel}>
+                      {seriesOverrideCount === undefined
+                        ? `Automaattinen lataus: Oletus (${globalAutoCount > 0 ? `${globalAutoCount} kirjaa` : 'pois'})`
+                        : seriesOverrideCount === 0
+                          ? 'Automaattinen lataus: Pois tästä sarjasta'
+                          : `Automaattinen lataus: Pidä ${seriesOverrideCount} seuraavaa ladattuna`}
+                    </Text>
+                  </View>
+                  <View style={styles.stepperControls}>
+                    <Pressable
+                      style={styles.stepperBtn}
+                      onPress={() =>
+                        applySeriesAutoCount(
+                          Math.max(
+                            0,
+                            (seriesOverrideCount ?? globalAutoCount) - 1
+                          )
+                        )
+                      }
+                    >
+                      <Ionicons name="remove" size={16} color={colors.text} />
+                    </Pressable>
+                    <Text style={styles.overrideCountValue}>
+                      {seriesOverrideCount ?? globalAutoCount}
+                    </Text>
+                    <Pressable
+                      style={styles.stepperBtn}
+                      onPress={() =>
+                        applySeriesAutoCount(
+                          Math.min(
+                            50,
+                            (seriesOverrideCount ?? globalAutoCount) + 1
+                          )
+                        )
+                      }
+                    >
+                      <Ionicons name="add" size={16} color={colors.text} />
+                    </Pressable>
+                  </View>
+                </View>
+
+                {seriesOverrideCount !== undefined ? (
+                  <Pressable
+                    style={styles.resetChip}
+                    onPress={() => applySeriesAutoCount(undefined)}
+                  >
+                    <Text style={styles.resetChipText}>Palauta oletus</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
 
             <Text style={styles.listHeading}>Kirjat ({books.length})</Text>
           </View>
@@ -419,5 +621,114 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
+  },
+  autoCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+  },
+  autoCardTitle: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  autoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  stepperControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  stepperBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperInput: {
+    width: 44,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 0,
+  },
+  batchDownloadBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primaryMuted,
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+    borderRadius: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  batchDownloadBtnText: {
+    color: colors.primaryLight,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  batchMessage: {
+    color: colors.success,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  autoDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  autoOverrideRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  autoOverrideText: {
+    flex: 1,
+  },
+  autoOverrideLabel: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  overrideCountValue: {
+    minWidth: 24,
+    textAlign: 'center',
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  resetChip: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  resetChipText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '600',
   },
 });

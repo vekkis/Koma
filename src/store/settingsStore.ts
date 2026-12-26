@@ -14,6 +14,7 @@ export interface SeriesReaderPrefs {
   spreadMode?: SpreadMode;
   separateCover?: boolean;
   fitMode?: FitMode;
+  autoDownloadNextCount?: number;
 }
 
 export interface SettingsState {
@@ -26,6 +27,8 @@ export interface SettingsState {
   tapZoneLayout: TapZoneLayout;
   prefetchWifiCount: number;
   prefetchCellularCount: number;
+  autoDownloadNextCount: number;
+  autoDownloadWifiOnly: boolean;
   seriesOverrides: Record<string, SeriesReaderPrefs>;
 
   setDefaults: (partial: Partial<Omit<SettingsState, 'seriesOverrides'>>) => void;
@@ -90,6 +93,22 @@ export function resolveEffectiveReaderPrefs(
   };
 }
 
+export function clampAutoDownloadCount(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(50, Math.round(value)));
+}
+
+export function resolveEffectiveAutoDownloadCount(
+  settings: Pick<SettingsState, 'autoDownloadNextCount' | 'seriesOverrides'>,
+  seriesId: string | undefined
+): number {
+  const override = seriesId ? settings.seriesOverrides[seriesId]?.autoDownloadNextCount : undefined;
+  if (override !== undefined) {
+    return clampAutoDownloadCount(override);
+  }
+  return clampAutoDownloadCount(settings.autoDownloadNextCount);
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -102,6 +121,8 @@ export const useSettingsStore = create<SettingsState>()(
       tapZoneLayout: 'standard',
       prefetchWifiCount: 5,
       prefetchCellularCount: 2,
+      autoDownloadNextCount: 0,
+      autoDownloadWifiOnly: true,
       seriesOverrides: {},
 
       setDefaults: (partial) => set((state) => ({ ...state, ...partial })),
@@ -137,6 +158,8 @@ export const useSettingsStore = create<SettingsState>()(
         tapZoneLayout: state.tapZoneLayout,
         prefetchWifiCount: state.prefetchWifiCount,
         prefetchCellularCount: state.prefetchCellularCount,
+        autoDownloadNextCount: state.autoDownloadNextCount,
+        autoDownloadWifiOnly: state.autoDownloadWifiOnly,
         seriesOverrides: state.seriesOverrides,
       }),
     }
