@@ -140,6 +140,8 @@ export const BookPageTurnReader = forwardRef<
     findSpreadIndexForPage(spreads, initialPage)
   );
   const activeTurnRef = useRef<ActiveTurnState | null>(null);
+  const settlingRef = useRef<boolean>(false);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoomResetTokenRef = useRef<number>(0);
   const prevBookIdRef = useRef<string>(bookId);
   const spreadsRef = useRef<ReaderSpread[]>(spreads);
@@ -223,7 +225,16 @@ export const BookPageTurnReader = forwardRef<
     currentLogicalSV.value = activeLogicalIndex;
   }, [activeLogicalIndex, currentLogicalSV]);
 
+  const cancelSettleFrames = useCallback(() => {
+    if (settleTimerRef.current !== null) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    settlingRef.current = false;
+  }, []);
+
   const clearTurnImmediate = useCallback(() => {
+    cancelSettleFrames();
     cancelAnimation(progress);
     cancelAnimation(fingerXSV);
     cancelAnimation(fingerYSV);
@@ -232,7 +243,23 @@ export const BookPageTurnReader = forwardRef<
     progress.value = 0;
     curlFlatSV.value = 1;
     dragStartedSV.value = 0;
-  }, [progress, fingerXSV, fingerYSV, curlFlatSV, dragStartedSV]);
+  }, [cancelSettleFrames, progress, fingerXSV, fingerYSV, curlFlatSV, dragStartedSV]);
+
+  // Reset shared values only AFTER React has unmounted activeTurn so the old
+  // turn overlay never flashes back to progress=0 for a frame before unmount.
+  useEffect(() => {
+    if (activeTurn === null) {
+      progress.value = 0;
+      curlFlatSV.value = 1;
+      dragStartedSV.value = 0;
+    }
+  }, [activeTurn, progress, curlFlatSV, dragStartedSV]);
+
+  useEffect(() => {
+    return () => {
+      cancelSettleFrames();
+    };
+  }, [cancelSettleFrames]);
 
   if (prevBookIdRef.current !== bookId) {
     prevBookIdRef.current = bookId;
@@ -269,15 +296,15 @@ export const BookPageTurnReader = forwardRef<
         clearTurnImmediate();
         return;
       }
+      cancelSettleFrames();
       cancelAnimation(progress);
       cancelAnimation(fingerXSV);
       cancelAnimation(fingerYSV);
-      activeTurnRef.current = null;
-      setActiveTurn(null);
-      progress.value = 0;
-      curlFlatSV.value = 1;
       dragStartedSV.value = 0;
 
+      // Update the underlying ZoomablePage first while keeping the completed
+      // turn overlay frozen on top for 2 frames so Android expo-image binds
+      // the cached bitmap with zero black flash.
       if (targetIndex !== currentLogicalRef.current) {
         zoomResetTokenRef.current += 1;
         currentLogicalRef.current = targetIndex;
@@ -286,14 +313,22 @@ export const BookPageTurnReader = forwardRef<
         setActiveLogicalIndex(targetIndex);
         onSpreadChangeRef.current(list[targetIndex], targetIndex);
       }
+
+      settlingRef.current = true;
+      settleTimerRef.current = setTimeout(() => {
+        settleTimerRef.current = null;
+        settlingRef.current = false;
+        activeTurnRef.current = null;
+        setActiveTurn(null);
+      }, 64);
     },
     [
+      cancelSettleFrames,
       clearTurnImmediate,
       currentLogicalSV,
       progress,
       fingerXSV,
       fingerYSV,
-      curlFlatSV,
       dragStartedSV,
     ]
   );
@@ -353,8 +388,12 @@ export const BookPageTurnReader = forwardRef<
         setIsZoomed(false);
 
         const pendingTurn = activeTurnRef.current;
-        if (pendingTurn && pendingTurn.targetIndex !== null) {
+        if (settlingRef.current) {
+          // Spread was already committed; just finish clearing the settling overlay
+          clearTurnImmediate();
+        } else if (pendingTurn && pendingTurn.targetIndex !== null) {
           commitTurnNow(pendingTurn.targetIndex);
+          clearTurnImmediate();
         } else if (pendingTurn) {
           clearTurnImmediate();
         }
@@ -480,6 +519,9 @@ export const BookPageTurnReader = forwardRef<
   // Cache spread split capability flags in a SharedValue array-free helper via JS callback
   const beginDragFromWorklet = useCallback(
     (side: TurnSide, targetIndex: number | null, isForward: boolean) => {
+      if (settlingRef.current) {
+        cancelSettleFrames();
+      }
       const list = spreadsRef.current;
       const curSpread = list[currentLogicalRef.current];
       const tgtSpread = targetIndex !== null ? list[targetIndex] : null;
@@ -491,7 +533,7 @@ export const BookPageTurnReader = forwardRef<
       isDoubleFlipSV.value = useDoubleFlip ? 1 : 0;
       beginTurnJS(side, targetIndex, isForward, useDoubleFlip);
     },
-    [beginTurnJS, isDoubleFlipSV, isDoubleLayout]
+    [beginTurnJS, cancelSettleFrames, isDoubleFlipSV, isDoubleLayout]
   );
 
   // Gesture controller driving 60/120fps finger curl directly on UI thread
@@ -977,8 +1019,8 @@ export const BookPageTurnReader = forwardRef<
         collapsable={false}
         style={[styles.container, { width, height, backgroundColor }]}
       >
-        {/* Invisible pre-warm slots keep adjacent spreads decoded in expo-image RAM */}
-        {restingVisible && nextSpread ? (
+        {/* Invisible pre-warm slots keep adjacent spreads decoded in expo-image RAM continuously */}
+        {nextSpread ? (
           <View pointerEvents="none" style={styles.prewarmSlot}>
             <FullSpreadStaticView
               client={client}
@@ -992,7 +1034,7 @@ export const BookPageTurnReader = forwardRef<
             />
           </View>
         ) : null}
-        {restingVisible && prevSpread ? (
+        {prevSpread ? (
           <View pointerEvents="none" style={styles.prewarmSlot}>
             <FullSpreadStaticView
               client={client}
@@ -1007,7 +1049,36 @@ export const BookPageTurnReader = forwardRef<
           </View>
         ) : null}
 
-        {/* Active interactive turning layer */}
+        {/* Resting interactive zoom/tap layer stays mounted and opaque behind the turning overlay */}
+        <View
+          pointerEvents={restingVisible ? 'auto' : 'none'}
+          style={StyleSheet.absoluteFill}
+        >
+          <ZoomablePage
+            client={client}
+            bookId={bookId}
+            spread={currentSpread}
+            width={width}
+            height={height}
+            fitMode={fitMode}
+            isDarkTheme={isDarkTheme}
+            downloadedBook={downloadedBook}
+            isActive={restingVisible}
+            resetToken={zoomResetTokenRef.current}
+            disableTransition
+            onTap={onTap}
+            onZoomChange={handleZoomChange}
+          />
+          {showDoubleGutter ? (
+            <SpineGutterShadow
+              x={halfWidth}
+              height={height}
+              isDarkTheme={isDarkTheme}
+            />
+          ) : null}
+        </View>
+
+        {/* Active interactive turning layer renders on top of ZoomablePage */}
         {activeTurn ? (
           animationMode === 'book' ? (
             <View
@@ -1355,37 +1426,6 @@ export const BookPageTurnReader = forwardRef<
             </View>
           )
         ) : null}
-
-        {/* Resting interactive zoom/tap layer */}
-        <View
-          pointerEvents={restingVisible ? 'auto' : 'none'}
-          style={[
-            StyleSheet.absoluteFill,
-            { opacity: restingVisible ? 1 : 0 },
-          ]}
-        >
-          <ZoomablePage
-            client={client}
-            bookId={bookId}
-            spread={currentSpread}
-            width={width}
-            height={height}
-            fitMode={fitMode}
-            isDarkTheme={isDarkTheme}
-            downloadedBook={downloadedBook}
-            isActive={restingVisible}
-            resetToken={zoomResetTokenRef.current}
-            onTap={onTap}
-            onZoomChange={handleZoomChange}
-          />
-          {showDoubleGutter ? (
-            <SpineGutterShadow
-              x={halfWidth}
-              height={height}
-              isDarkTheme={isDarkTheme}
-            />
-          ) : null}
-        </View>
       </View>
     </GestureDetector>
   );

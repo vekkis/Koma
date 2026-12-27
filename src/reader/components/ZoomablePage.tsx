@@ -47,6 +47,7 @@ interface ZoomablePageProps {
   downloadedBook?: DownloadedBookRecord | null;
   isActive?: boolean;
   resetToken?: number;
+  disableTransition?: boolean;
   onTap: (x: number, y: number) => void;
   onZoomChange?: (isZoomed: boolean) => void;
 }
@@ -81,6 +82,7 @@ const PageImageTile = memo(function PageImageTile({
   isDarkTheme,
   alignSide,
   downloadedBook,
+  disableTransition = false,
 }: {
   client: KomgaClient | null;
   bookId: string;
@@ -92,10 +94,11 @@ const PageImageTile = memo(function PageImageTile({
   isDarkTheme: boolean;
   alignSide: 'center' | 'left' | 'right';
   downloadedBook?: DownloadedBookRecord | null;
+  disableTransition?: boolean;
 }) {
   const localUri = downloadedBook?.pageUris?.[page.number] ?? null;
   const isLocal = Boolean(localUri);
-  const [loading, setLoading] = useState(!isLocal);
+  const [loading, setLoading] = useState(!isLocal && !disableTransition);
   const [failed, setFailed] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
@@ -169,9 +172,9 @@ const PageImageTile = memo(function PageImageTile({
             contentPosition={contentPosition}
             cachePolicy={isLocal ? 'memory' : 'memory-disk'}
             priority="high"
-            transition={isLocal ? 0 : 100}
+            transition={isLocal || disableTransition ? 0 : 100}
             onLoadStart={() => {
-              if (!isLocal) setLoading(true);
+              if (!isLocal && !disableTransition) setLoading(true);
             }}
             onLoadEnd={() => setLoading(false)}
             onError={() => {
@@ -204,6 +207,7 @@ export const ZoomablePage = memo(function ZoomablePage({
   downloadedBook,
   isActive = true,
   resetToken = 0,
+  disableTransition = false,
   onTap,
   onZoomChange,
 }: ZoomablePageProps) {
@@ -402,6 +406,7 @@ export const ZoomablePage = memo(function ZoomablePage({
               isDarkTheme={isDarkTheme}
               alignSide={!isDouble ? 'center' : idx === 0 ? 'right' : 'left'}
               downloadedBook={downloadedBook}
+              disableTransition={disableTransition}
             />
           ))}
         </Animated.View>
