@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -35,6 +36,38 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const apiKeyRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
+      setKeyboardHeight(event.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKeyboardHeight(0);
+    });
+    const willHideSub =
+      Platform.OS === 'ios'
+        ? Keyboard.addListener('keyboardWillHide', () => {
+            setKeyboardHeight(0);
+          })
+        : null;
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      willHideSub?.remove();
+    };
+  }, []);
+
+  const scrollToInputs = () => {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 120);
+  };
 
   const showHttpWarning = isInsecureHttpUrl(serverUrl);
 
@@ -76,21 +109,30 @@ export default function LoginScreen() {
     }
   };
 
+  const baseBottomPadding = getBottomInsetPadding(insets, 32, 32);
+  const effectiveBottomPadding =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Math.max(baseBottomPadding, keyboardHeight + 28)
+      : baseBottomPadding;
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.container,
           safeHorizontal,
           {
-            paddingTop: insets.top + 36,
-            paddingBottom: getBottomInsetPadding(insets, 32, 32),
+            justifyContent: keyboardHeight > 0 ? 'flex-start' : 'center',
+            paddingTop: insets.top + (keyboardHeight > 0 ? 16 : 36),
+            paddingBottom: effectiveBottomPadding,
           },
         ]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         <View style={styles.card}>
           <View style={styles.brand}>
@@ -112,6 +154,14 @@ export default function LoginScreen() {
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
+              returnKeyType="next"
+              onSubmitEditing={() => {
+                if (authMode === 'apiKey') {
+                  apiKeyRef.current?.focus();
+                } else {
+                  emailRef.current?.focus();
+                }
+              }}
               value={serverUrl}
               onChangeText={setServerUrl}
             />
@@ -165,12 +215,16 @@ export default function LoginScreen() {
             <View style={styles.field}>
               <Text style={styles.label}>API-avain (X-API-Key)</Text>
               <TextInput
+                ref={apiKeyRef}
                 style={styles.input}
                 placeholder="Liitä Komgan API-avain"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 secureTextEntry
+                returnKeyType="go"
+                onFocus={scrollToInputs}
+                onSubmitEditing={() => void handleSubmit()}
                 value={apiKey}
                 onChangeText={setApiKey}
               />
@@ -183,12 +237,16 @@ export default function LoginScreen() {
               <View style={styles.field}>
                 <Text style={styles.label}>Sähköposti</Text>
                 <TextInput
+                  ref={emailRef}
                   style={styles.input}
                   placeholder="nimi@example.com"
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
                   keyboardType="email-address"
+                  returnKeyType="next"
+                  onFocus={scrollToInputs}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                   value={email}
                   onChangeText={setEmail}
                 />
@@ -197,12 +255,16 @@ export default function LoginScreen() {
                 <Text style={styles.label}>Salasana</Text>
                 <View style={styles.passwordWrap}>
                   <TextInput
+                    ref={passwordRef}
                     style={[styles.input, styles.passwordInput]}
                     placeholder="Salasana"
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="none"
                     autoCorrect={false}
                     secureTextEntry={!showPassword}
+                    returnKeyType="go"
+                    onFocus={scrollToInputs}
+                    onSubmitEditing={() => void handleSubmit()}
                     value={password}
                     onChangeText={setPassword}
                   />

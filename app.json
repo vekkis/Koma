@@ -3,7 +3,7 @@
     "name": "sivu",
     "slug": "sivu",
     "scheme": "sivu",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.vekkis.sivu",
-      "versionCode": 8,
+      "versionCode": 9,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
