@@ -722,7 +722,7 @@ describe('ContinuousReader', () => {
     });
 
     // Rotation (width: 400 -> 800, height: 800 -> 400) realigns to active (b2, page 2)
-    // At width=800, each 1000x1500 page is 1200px tall -> b2 page 2 offset = 3*1200 + 76 + 1200 = 4876
+    // In landscape (800x400), each portrait page height is capped to viewport height (400px) -> b2 page 2 offset = 3*400 + 76 + 400 = 1676
     scrollToOffsetMock.mockClear();
     renderContinuous(
       state,
@@ -740,7 +740,7 @@ describe('ContinuousReader', () => {
       ref
     );
     expect(scrollToOffsetMock).toHaveBeenCalledWith({
-      offset: 4876,
+      offset: 1676,
       animated: false,
     });
   });

@@ -40,6 +40,7 @@ export type ContinuousStreamItem =
 
 export interface BuildContinuousStreamOptions {
   width: number;
+  maxPageHeight?: number;
   isReadlist?: boolean;
   hasNextBook?: boolean;
   isLoadingNext?: boolean;
@@ -74,7 +75,8 @@ export interface ShouldPreloadNextBookParams {
 
 export function computeStreamPageHeight(
   page: Pick<PageDto, 'width' | 'height'>,
-  width: number
+  width: number,
+  maxPageHeight?: number
 ): number {
   const safeWidth = Number.isFinite(width) && width > 0 ? width : 0;
   const hasDims =
@@ -86,11 +88,19 @@ export function computeStreamPageHeight(
     page.width > 0 &&
     page.height > 0;
 
-  if (hasDims && page.width && page.height) {
-    return Math.max(120, Math.round(safeWidth * (page.height / page.width)));
-  }
+  const rawHeight =
+    hasDims && page.width && page.height
+      ? Math.max(120, Math.round(safeWidth * (page.height / page.width)))
+      : Math.max(120, Math.round(safeWidth * 1.45));
 
-  return Math.max(120, Math.round(safeWidth * 1.45));
+  if (
+    typeof maxPageHeight === 'number' &&
+    Number.isFinite(maxPageHeight) &&
+    maxPageHeight >= 120
+  ) {
+    return Math.min(rawHeight, Math.round(maxPageHeight));
+  }
+  return rawHeight;
 }
 
 export function buildContinuousStream(
@@ -137,7 +147,11 @@ export function buildContinuousStream(
     const seriesTitle = segment.book.seriesTitle || '';
 
     for (const page of segment.pages) {
-      const pageHeight = computeStreamPageHeight(page, options.width);
+      const pageHeight = computeStreamPageHeight(
+        page,
+        options.width,
+        options.maxPageHeight
+      );
       pushItem(
         {
           kind: 'page',

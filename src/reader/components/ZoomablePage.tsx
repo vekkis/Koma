@@ -165,7 +165,11 @@ const PageImageTile = memo(function PageImageTile({
       ) : (
         <>
           <Image
-            key={`${bookId}-${page.number}-${retrySeed}-${isLocal ? 'l' : 'r'}`}
+            key={
+              disableTransition
+                ? `${bookId}-slot-${alignSide}-${retrySeed}`
+                : `${bookId}-${page.number}-${retrySeed}-${isLocal ? 'l' : 'r'}`
+            }
             source={imageSource}
             style={{ width: imgWidth, height: imgHeight }}
             contentFit={isWidthFitSingle ? 'contain' : getContentFit(fitMode, isDouble)}
@@ -395,7 +399,11 @@ export const ZoomablePage = memo(function ZoomablePage({
         >
           {spread.displayPages.map((page, idx) => (
             <PageImageTile
-              key={`${bookId}-${page.number}`}
+              key={
+                disableTransition
+                  ? `${bookId}-tile-${isDouble ? idx : 'single'}`
+                  : `${bookId}-${page.number}`
+              }
               client={client}
               bookId={bookId}
               page={page}

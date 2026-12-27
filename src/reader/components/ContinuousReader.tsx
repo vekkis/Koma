@@ -353,12 +353,13 @@ export const ContinuousReader = forwardRef<
     () =>
       buildContinuousStream(segments, {
         width,
+        maxPageHeight: width > height ? height : undefined,
         isReadlist,
         hasNextBook,
         isLoadingNext,
         errorMessage: nextBookError,
       }),
-    [segments, width, isReadlist, hasNextBook, isLoadingNext, nextBookError]
+    [segments, width, height, isReadlist, hasNextBook, isLoadingNext, nextBookError]
   );
 
   const streamRef = useRef(stream);

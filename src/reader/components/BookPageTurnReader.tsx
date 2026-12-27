@@ -320,7 +320,7 @@ export const BookPageTurnReader = forwardRef<
         settlingRef.current = false;
         activeTurnRef.current = null;
         setActiveTurn(null);
-      }, 64);
+      }, 96);
     },
     [
       cancelSettleFrames,
@@ -787,6 +787,63 @@ export const BookPageTurnReader = forwardRef<
   });
 
   // --- Animated styles for finger-tracking `'book'` curl (in bookRect local space) ---
+  // Clips strictly to the REVEALED half-plane of crease L so 0px cover ZoomablePage at p=0.
+  const curlRevealedMaskStyle = useAnimatedStyle(() => {
+    const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
+    const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
+    const c = computeFingerCurlTransform({
+      fx: fingerXSV.value,
+      fy: fingerYSV.value,
+      anchorX: anchorXSV.value,
+      anchorY: anchorYSV.value,
+      side,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
+      isDoubleFlip,
+    });
+    // Right turn reveals x >= foldX (left edge of mask at foldX -> shift +diag/2)
+    // Left turn reveals x <= foldX (right edge of mask at foldX -> shift -diag/2)
+    const shift = side === 'right' ? bookDiag * 0.5 : -bookDiag * 0.5;
+    return {
+      opacity: curlFlatSV.value === 1 || c.flat ? 0 : 1,
+      transform: [
+        { translateX: c.foldXAtMidY - bookDiag * 0.5 },
+        { rotateZ: `${c.tiltDeg}deg` },
+        { translateX: shift },
+      ],
+    };
+  });
+
+  const curlInnerRevealedStyle = useAnimatedStyle(() => {
+    const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
+    const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
+    const c = computeFingerCurlTransform({
+      fx: fingerXSV.value,
+      fy: fingerYSV.value,
+      anchorX: anchorXSV.value,
+      anchorY: anchorYSV.value,
+      side,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
+      isDoubleFlip,
+    });
+    const edgeShift = side === 'right' ? -bw * 0.5 : bookDiag - bw * 0.5;
+    return {
+      transform: [
+        { translateX: edgeShift },
+        { translateY: (bookDiag - bh) * 0.5 },
+        { rotateZ: `${-c.tiltDeg}deg` },
+        { translateX: bw * 0.5 - c.foldXAtMidY },
+      ],
+    };
+  });
+
   const curlOuterMaskStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
@@ -810,33 +867,6 @@ export const BookPageTurnReader = forwardRef<
         { translateX: c.foldXAtMidY - bookDiag * 0.5 },
         { rotateZ: `${c.tiltDeg}deg` },
         { translateX: shift },
-      ],
-    };
-  });
-
-  const curlInnerUnpeeledStyle = useAnimatedStyle(() => {
-    const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
-    const isDoubleFlip = isDoubleFlipSV.value === 1;
-    const bw = bookWidthSV.value;
-    const bh = bookHeightSV.value;
-    const c = computeFingerCurlTransform({
-      fx: fingerXSV.value,
-      fy: fingerYSV.value,
-      anchorX: anchorXSV.value,
-      anchorY: anchorYSV.value,
-      side,
-      width: bw,
-      height: bh,
-      diag: bookDiag,
-      isDoubleFlip,
-    });
-    const edgeShift = side === 'right' ? bookDiag - bw * 0.5 : -bw * 0.5;
-    return {
-      transform: [
-        { translateX: edgeShift },
-        { translateY: (bookDiag - bh) * 0.5 },
-        { rotateZ: `${-c.tiltDeg}deg` },
-        { translateX: bw * 0.5 - c.foldXAtMidY },
       ],
     };
   });
@@ -1090,118 +1120,11 @@ export const BookPageTurnReader = forwardRef<
                   top: bookRect.top,
                   width: bookRect.width,
                   height: bookRect.height,
-                  backgroundColor,
                 },
               ]}
             >
-              {/* Layer 1: Revealed page underneath (strictly confined to rendered book rect) */}
-              {activeTurn.useDoubleFlip && turnTargetSpread ? (
-                <View style={[styles.fullAbs, { width: bookRect.width, height: bookRect.height }]}>
-                  {activeTurn.side === 'right' ? (
-                    <>
-                      <View
-                        style={[
-                          styles.halfSlot,
-                          { left: 0, width: bookRect.halfWidth, height: bookRect.height },
-                        ]}
-                      >
-                        <SpreadHalfRenderer
-                          client={client}
-                          bookId={bookId}
-                          spread={currentSpread}
-                          side="left"
-                          halfWidth={bookRect.halfWidth}
-                          height={bookRect.height}
-                          backgroundColor={backgroundColor}
-                          downloadedBook={downloadedBook}
-                        />
-                      </View>
-                      <View
-                        style={[
-                          styles.halfSlot,
-                          {
-                            left: bookRect.halfWidth,
-                            width: bookRect.halfWidth,
-                            height: bookRect.height,
-                          },
-                        ]}
-                      >
-                        <SpreadHalfRenderer
-                          client={client}
-                          bookId={bookId}
-                          spread={turnTargetSpread}
-                          side="right"
-                          halfWidth={bookRect.halfWidth}
-                          height={bookRect.height}
-                          backgroundColor={backgroundColor}
-                          downloadedBook={downloadedBook}
-                        />
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                      <View
-                        style={[
-                          styles.halfSlot,
-                          { left: 0, width: bookRect.halfWidth, height: bookRect.height },
-                        ]}
-                      >
-                        <SpreadHalfRenderer
-                          client={client}
-                          bookId={bookId}
-                          spread={turnTargetSpread}
-                          side="left"
-                          halfWidth={bookRect.halfWidth}
-                          height={bookRect.height}
-                          backgroundColor={backgroundColor}
-                          downloadedBook={downloadedBook}
-                        />
-                      </View>
-                      <View
-                        style={[
-                          styles.halfSlot,
-                          {
-                            left: bookRect.halfWidth,
-                            width: bookRect.halfWidth,
-                            height: bookRect.height,
-                          },
-                        ]}
-                      >
-                        <SpreadHalfRenderer
-                          client={client}
-                          bookId={bookId}
-                          spread={currentSpread}
-                          side="right"
-                          halfWidth={bookRect.halfWidth}
-                          height={bookRect.height}
-                          backgroundColor={backgroundColor}
-                          downloadedBook={downloadedBook}
-                        />
-                      </View>
-                    </>
-                  )}
-                </View>
-              ) : turnTargetSpread ? (
-                <FullSpreadStaticView
-                  client={client}
-                  bookId={bookId}
-                  spread={turnTargetSpread}
-                  width={bookRect.width}
-                  height={bookRect.height}
-                  fitMode={fitMode}
-                  backgroundColor={backgroundColor}
-                  downloadedBook={downloadedBook}
-                />
-              ) : (
-                <View
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: paperBackColor },
-                  ]}
-                />
-              )}
-
-              {/* Layer 2: Unpeeled flat current page clipped strictly along diagonal crease L */}
+              {/* Overlay 1: Revealed next page clipped strictly to the peeled-away side of crease L.
+                  At p=0 this mask is 0px wide so ZoomablePage underneath is 100% untouched (zero start flash). */}
               <Animated.View
                 collapsable={false}
                 style={[
@@ -1211,26 +1134,35 @@ export const BookPageTurnReader = forwardRef<
                     width: bookDiag,
                     height: bookDiag,
                   },
-                  curlOuterMaskStyle,
+                  curlRevealedMaskStyle,
                 ]}
               >
                 <Animated.View
                   style={[
                     styles.innerFull,
                     { width: bookRect.width, height: bookRect.height },
-                    curlInnerUnpeeledStyle,
+                    curlInnerRevealedStyle,
                   ]}
                 >
-                  <FullSpreadStaticView
-                    client={client}
-                    bookId={bookId}
-                    spread={currentSpread}
-                    width={bookRect.width}
-                    height={bookRect.height}
-                    fitMode={fitMode}
-                    backgroundColor={backgroundColor}
-                    downloadedBook={downloadedBook}
-                  />
+                  {turnTargetSpread ? (
+                    <FullSpreadStaticView
+                      client={client}
+                      bookId={bookId}
+                      spread={turnTargetSpread}
+                      width={bookRect.width}
+                      height={bookRect.height}
+                      fitMode={fitMode}
+                      backgroundColor={backgroundColor}
+                      downloadedBook={downloadedBook}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        StyleSheet.absoluteFill,
+                        { backgroundColor: paperBackColor },
+                      ]}
+                    />
+                  )}
                 </Animated.View>
               </Animated.View>
 
@@ -1367,10 +1299,7 @@ export const BookPageTurnReader = forwardRef<
               </Animated.View>
             </View>
           ) : (
-            <View
-              pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor }]}
-            >
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {/* Underneath static spread */}
               {turnTargetSpread ? (
                 <Animated.View style={[StyleSheet.absoluteFill, singleUnderStyle]}>

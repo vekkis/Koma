@@ -263,6 +263,20 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
       }
     };
 
+    const handleScrollEndDrag = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (realigningRef.current || width <= 0 || displaySpreads.length === 0) return;
+      if (currentLogicalRef.current !== spreads.length - 1) return;
+      const vx = e.nativeEvent.velocity?.x ?? 0;
+      const offsetX = e.nativeEvent.contentOffset.x;
+      const lastVisualOffset = toVisualIndex(spreads.length - 1) * width;
+      const overscrolledForward = isRtl
+        ? offsetX <= lastVisualOffset + 2 && vx < -0.2
+        : offsetX >= lastVisualOffset - 2 && vx > 0.2;
+      if (overscrolledForward) {
+        onReachedEnd?.();
+      }
+    };
+
     const handleLayout = useCallback(() => {
       if (displaySpreads.length === 0 || width <= 0) return;
       alignListToLogicalIndex(currentLogicalRef.current);
@@ -305,6 +319,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
           });
         }}
         onMomentumScrollEnd={handleMomentumEnd}
+        onScrollEndDrag={handleScrollEndDrag}
         renderItem={({ item }) => (
           <ZoomablePage
             client={client}

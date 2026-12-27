@@ -1244,6 +1244,8 @@ export default function ReaderScreen() {
           onTap={handleTap}
           onReachedEnd={() => {
             if (activeNextBook) {
+              void openSiblingBook(activeNextBook);
+            } else {
               setHudVisible(true);
             }
           }}
@@ -1266,6 +1268,8 @@ export default function ReaderScreen() {
           onTap={handleTap}
           onReachedEnd={() => {
             if (activeNextBook) {
+              void openSiblingBook(activeNextBook);
+            } else {
               setHudVisible(true);
             }
           }}
