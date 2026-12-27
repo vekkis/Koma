@@ -573,6 +573,61 @@ describe('BookPageTurnReader', () => {
 
     mounted.unmount();
   });
+
+  test('landscape 20:9 phone with pillarboxes confines curl stage strictly to rendered manga pages', () => {
+    const pages = makePages(6);
+    const spreads = buildSpreads(pages, {
+      mode: 'double',
+      separateCover: true,
+      direction: 'RTL',
+    });
+    const onSpreadChange = jest.fn();
+    const ref: { current: PagedReaderHandle | null } = { current: null };
+
+    const mounted = mount(
+      (props, r) =>
+        (BookPageTurnReader as unknown as (p: typeof props, r: unknown) => React.ReactNode)(
+          props,
+          r
+        ),
+      {
+        client: null,
+        bookId: 'b-wide',
+        spreads,
+        initialPage: 2,
+        direction: 'RTL' as const,
+        width: 915,
+        height: 412,
+        fitMode: 'contain' as const,
+        isDarkTheme: true,
+        backgroundColor: '#000000',
+        isDoubleLayout: true,
+        animationMode: 'book' as const,
+        onSpreadChange,
+        onTap: jest.fn(),
+      },
+      ref
+    );
+
+    const getPan = () =>
+      mockCapturedPanConfigs[mockCapturedPanConfigs.length - 1] as {
+        onUpdate: (e: {
+          x: number;
+          y: number;
+          translationX: number;
+          translationY: number;
+        }) => void;
+        onDeactivate: (e: { velocityX: number }) => void;
+      };
+
+    // Start dragging RTL forward (left -> right) starting from inside left pillarbox/page edge
+    getPan().onUpdate({ x: 240, y: 210, translationX: 40, translationY: 0 });
+    getPan().onUpdate({ x: 520, y: 210, translationX: 320, translationY: 0 });
+    getPan().onDeactivate({ velocityX: 600 });
+    expect(onSpreadChange).toHaveBeenCalledWith(spreads[2], 2);
+
+    mounted.unmount();
+  });
 });
 
 describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {

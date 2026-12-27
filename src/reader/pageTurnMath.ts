@@ -1,6 +1,15 @@
 import type { ReaderSpread } from '@/reader/spreadEngine';
+import type { FitMode } from '@/store/settingsStore';
 
 export type TurnSide = 'left' | 'right';
+
+export interface RenderedBookRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  halfWidth: number;
+}
 
 export interface DragTargetResolution {
   turnSide: TurnSide;
@@ -430,5 +439,118 @@ export function computeFingerCurlTransform(params: {
     fyInMask,
     progress,
     shadowStrength,
+  };
+}
+
+const DEFAULT_SINGLE_ASPECT = 0.68;
+const DEFAULT_WIDE_ASPECT = 1.36;
+
+/**
+ * Computes the exact pixel rectangle where `<ZoomablePage>` renders the comic
+ * or manga page(s) inside the viewport so page-curl physics always start on
+ * the actual page edges rather than black pillarbox/letterbox margins.
+ */
+export function computeRenderedBookRect(params: {
+  spread: ReaderSpread | null | undefined;
+  targetSpread?: ReaderSpread | null | undefined;
+  viewportWidth: number;
+  viewportHeight: number;
+  isDoubleLayout: boolean;
+  fitMode: FitMode;
+}): RenderedBookRect {
+  const {
+    spread,
+    targetSpread,
+    viewportWidth,
+    viewportHeight,
+    isDoubleLayout,
+    fitMode,
+  } = params;
+
+  const safeW = Math.max(0, viewportWidth);
+  const safeH = Math.max(0, viewportHeight);
+  if (safeW <= 0 || safeH <= 0 || !spread || spread.displayPages.length === 0) {
+    return {
+      left: 0,
+      top: 0,
+      width: safeW,
+      height: safeH,
+      halfWidth: Math.floor(safeW / 2),
+    };
+  }
+
+  const isDouble =
+    isDoubleLayout &&
+    spread.displayPages.length === 2;
+
+  if (isDouble) {
+    const tileW = Math.floor(safeW / 2);
+    const pagesToMeasure = [...spread.displayPages];
+    if (targetSpread && targetSpread.displayPages.length === 2) {
+      pagesToMeasure.push(...targetSpread.displayPages);
+    }
+
+    let maxRw = 1;
+    let maxRh = 1;
+    for (const page of pagesToMeasure) {
+      const hasDims = Boolean(
+        page.width && page.height && page.width > 0 && page.height > 0
+      );
+      const pw = hasDims ? page.width! : DEFAULT_SINGLE_ASPECT * 1000;
+      const ph = hasDims ? page.height! : 1000;
+      const scale = Math.min(tileW / pw, safeH / ph);
+      const rw = Math.round(pw * scale);
+      const rh = Math.round(ph * scale);
+      if (rw > maxRw) maxRw = rw;
+      if (rh > maxRh) maxRh = rh;
+    }
+
+    const halfWidth = Math.max(1, Math.min(tileW, maxRw));
+    const bookHeight = Math.max(1, Math.min(safeH, maxRh));
+    const left = Math.max(0, tileW - halfWidth);
+    const top = Math.max(0, Math.round((safeH - bookHeight) / 2));
+
+    return {
+      left,
+      top,
+      width: halfWidth * 2,
+      height: bookHeight,
+      halfWidth,
+    };
+  }
+
+  // Single page or wide double-page image
+  const page = spread.displayPages[0];
+  const hasDims = Boolean(
+    page.width && page.height && page.width > 0 && page.height > 0
+  );
+  const pw = hasDims
+    ? page.width!
+    : (spread.isWide ? DEFAULT_WIDE_ASPECT : DEFAULT_SINGLE_ASPECT) * 1000;
+  const ph = hasDims ? page.height! : 1000;
+
+  if (fitMode === 'width' && !spread.isWide) {
+    const bookHeight = hasDims
+      ? Math.max(1, Math.min(safeH, Math.round(safeW * (ph / pw))))
+      : safeH;
+    return {
+      left: 0,
+      top: Math.max(0, Math.round((safeH - bookHeight) / 2)),
+      width: safeW,
+      height: bookHeight,
+      halfWidth: Math.floor(safeW / 2),
+    };
+  }
+
+  const scale = Math.min(safeW / pw, safeH / ph);
+  const bookW = Math.max(1, Math.min(safeW, Math.round(pw * scale)));
+  const bookH = Math.max(1, Math.min(safeH, Math.round(ph * scale)));
+
+  return {
+    left: Math.max(0, Math.round((safeW - bookW) / 2)),
+    top: Math.max(0, Math.round((safeH - bookH) / 2)),
+    width: bookW,
+    height: bookH,
+    halfWidth: Math.floor(bookW / 2),
   };
 }

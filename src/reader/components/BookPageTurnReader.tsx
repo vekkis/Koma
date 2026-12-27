@@ -24,6 +24,7 @@ import {
   canUseDoubleSpreadFlip,
   computeCurlMaskDimensions,
   computeFingerCurlTransform,
+  computeRenderedBookRect,
   computeSinglePageTurnGeometry,
   constrainCurlFinger,
   mapEffectiveCurlX,
@@ -165,10 +166,54 @@ export const BookPageTurnReader = forwardRef<
   const spreadsLengthSV = useSharedValue(spreads.length);
 
   const halfWidth = Math.floor(width / 2);
-  const diag = useMemo(
-    () => computeCurlMaskDimensions(width, height),
-    [width, height]
+  const currentSpreadForRect = spreads[activeLogicalIndex] ?? spreads[0] ?? null;
+  const targetSpreadForRect =
+    activeTurn && activeTurn.targetIndex !== null
+      ? spreads[activeTurn.targetIndex] ?? null
+      : null;
+
+  const bookRect = useMemo(
+    () =>
+      computeRenderedBookRect({
+        spread: currentSpreadForRect,
+        targetSpread: targetSpreadForRect,
+        viewportWidth: width,
+        viewportHeight: height,
+        isDoubleLayout,
+        fitMode,
+      }),
+    [currentSpreadForRect, targetSpreadForRect, width, height, isDoubleLayout, fitMode]
   );
+
+  const bookDiag = useMemo(
+    () => computeCurlMaskDimensions(bookRect.width, bookRect.height),
+    [bookRect.width, bookRect.height]
+  );
+
+  const bookLeftSV = useSharedValue(bookRect.left);
+  const bookTopSV = useSharedValue(bookRect.top);
+  const bookWidthSV = useSharedValue(bookRect.width);
+  const bookHeightSV = useSharedValue(bookRect.height);
+  const bookHalfWidthSV = useSharedValue(bookRect.halfWidth);
+
+  useEffect(() => {
+    bookLeftSV.value = bookRect.left;
+    bookTopSV.value = bookRect.top;
+    bookWidthSV.value = bookRect.width;
+    bookHeightSV.value = bookRect.height;
+    bookHalfWidthSV.value = bookRect.halfWidth;
+  }, [
+    bookRect.left,
+    bookRect.top,
+    bookRect.width,
+    bookRect.height,
+    bookRect.halfWidth,
+    bookLeftSV,
+    bookTopSV,
+    bookWidthSV,
+    bookHeightSV,
+    bookHalfWidthSV,
+  ]);
 
   useEffect(() => {
     spreadsLengthSV.value = spreads.length;
@@ -357,15 +402,17 @@ export const BookPageTurnReader = forwardRef<
         setActiveTurn(turnState);
 
         if (animationMode === 'book') {
-          const outerX = side === 'right' ? width : 0;
-          const grabY = height * 0.78;
+          const bookW = bookWidthSV.value;
+          const bookH = bookHeightSV.value;
+          const outerX = side === 'right' ? bookW : 0;
+          const grabY = bookH * 0.78;
           const targetX = useDoubleFlip
             ? side === 'right'
               ? 0
-              : width
+              : bookW
             : side === 'right'
-              ? -width
-              : width * 2;
+              ? -bookW
+              : bookW * 2;
 
           anchorXSV.value = outerX;
           anchorYSV.value = grabY;
@@ -412,6 +459,8 @@ export const BookPageTurnReader = forwardRef<
       animationMode,
       anchorXSV,
       anchorYSV,
+      bookHeightSV,
+      bookWidthSV,
       clearTurnImmediate,
       commitTurnNow,
       curlFlatSV,
@@ -420,13 +469,11 @@ export const BookPageTurnReader = forwardRef<
       fingerXSV,
       fingerYSV,
       hasTargetSV,
-      height,
       isDoubleFlipSV,
       isDoubleLayout,
       isForwardSV,
       progress,
       turnSideSV,
-      width,
     ]
   );
 
@@ -466,11 +513,15 @@ export const BookPageTurnReader = forwardRef<
           currentLogicalSV.value,
           spreadsLengthSV.value
         );
-        const outerX = resolved.turnSide === 'right' ? width : 0;
-        const startYRaw = e.y - dy;
+        const bookW = animationMode === 'book' ? bookWidthSV.value : width;
+        const bookH = animationMode === 'book' ? bookHeightSV.value : height;
+        const localX = animationMode === 'book' ? e.x - bookLeftSV.value : e.x;
+        const localY = animationMode === 'book' ? e.y - bookTopSV.value : e.y;
+        const outerX = resolved.turnSide === 'right' ? bookW : 0;
+        const startYRaw = localY - dy;
         const clampedAnchorY = Math.max(
           4,
-          Math.min(Math.max(4, height - 4), startYRaw)
+          Math.min(Math.max(4, bookH - 4), startYRaw)
         );
         dragStartedSV.value = 1;
         turnSideSV.value = resolved.turnSide === 'right' ? 0 : 1;
@@ -480,7 +531,7 @@ export const BookPageTurnReader = forwardRef<
           resolved.targetIndex !== null ? resolved.targetIndex : -1;
         anchorXSV.value = outerX;
         anchorYSV.value = clampedAnchorY;
-        startXSV.value = e.x - dx;
+        startXSV.value = localX - dx;
         isDoubleFlipSV.value = isDoubleLayout ? 1 : 0;
 
         scheduleOnRN(
@@ -496,27 +547,31 @@ export const BookPageTurnReader = forwardRef<
 
       if (animationMode === 'book') {
         const isDoubleFlip = isDoubleFlipSV.value === 1;
-        const pageW = isDoubleFlip ? width * 0.5 : width;
+        const bookW = bookWidthSV.value;
+        const bookH = bookHeightSV.value;
+        const localX = e.x - bookLeftSV.value;
+        const localY = e.y - bookTopSV.value;
+        const pageW = isDoubleFlip ? bookW * 0.5 : bookW;
         const effectiveX = mapEffectiveCurlX(
-          e.x,
+          localX,
           startXSV.value,
           anchorXSV.value,
           pageW
         );
         const f = constrainCurlFinger({
           fx: effectiveX,
-          fy: e.y,
+          fy: localY,
           side,
           anchorY: anchorYSV.value,
-          width,
-          height,
+          width: bookW,
+          height: bookH,
           isDoubleFlip,
           hasTarget,
         });
         curlFlatSV.value = f.flat ? 1 : 0;
         fingerXSV.value = f.x;
         fingerYSV.value = f.y;
-        const maxDist = Math.max(1, isDoubleFlip ? width : width * 2);
+        const maxDist = Math.max(1, isDoubleFlip ? bookW : bookW * 2);
         progress.value = f.flat
           ? 0
           : Math.min(1, Math.abs(f.x - anchorXSV.value) / maxDist);
@@ -587,14 +642,15 @@ export const BookPageTurnReader = forwardRef<
 
       if (animationMode === 'book') {
         const isDoubleFlip = isDoubleFlipSV.value === 1;
+        const bookW = bookWidthSV.value;
         if (shouldCommit) {
           const targetX = isDoubleFlip
             ? side === 'right'
               ? 0
-              : width
+              : bookW
             : side === 'right'
-              ? -width
-              : width * 2;
+              ? -bookW
+              : bookW * 2;
           const duration = Math.max(
             160,
             Math.round((1 - p) * CURL_STEP_DURATION_MS)
@@ -688,26 +744,28 @@ export const BookPageTurnReader = forwardRef<
     },
   });
 
-  // --- Animated styles for finger-tracking `'book'` curl ---
+  // --- Animated styles for finger-tracking `'book'` curl (in bookRect local space) ---
   const curlOuterMaskStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
     const c = computeFingerCurlTransform({
       fx: fingerXSV.value,
       fy: fingerYSV.value,
       anchorX: anchorXSV.value,
       anchorY: anchorYSV.value,
       side,
-      width,
-      height,
-      diag,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
       isDoubleFlip,
     });
-    const shift = side === 'right' ? -diag * 0.5 : diag * 0.5;
+    const shift = side === 'right' ? -bookDiag * 0.5 : bookDiag * 0.5;
     return {
       opacity: curlFlatSV.value === 1 || c.flat ? 0 : 1,
       transform: [
-        { translateX: c.foldXAtMidY - diag * 0.5 },
+        { translateX: c.foldXAtMidY - bookDiag * 0.5 },
         { rotateZ: `${c.tiltDeg}deg` },
         { translateX: shift },
       ],
@@ -717,24 +775,26 @@ export const BookPageTurnReader = forwardRef<
   const curlInnerUnpeeledStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
     const c = computeFingerCurlTransform({
       fx: fingerXSV.value,
       fy: fingerYSV.value,
       anchorX: anchorXSV.value,
       anchorY: anchorYSV.value,
       side,
-      width,
-      height,
-      diag,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
       isDoubleFlip,
     });
-    const edgeShift = side === 'right' ? diag - width * 0.5 : -width * 0.5;
+    const edgeShift = side === 'right' ? bookDiag - bw * 0.5 : -bw * 0.5;
     return {
       transform: [
         { translateX: edgeShift },
-        { translateY: (diag - height) * 0.5 },
+        { translateY: (bookDiag - bh) * 0.5 },
         { rotateZ: `${-c.tiltDeg}deg` },
-        { translateX: width * 0.5 - c.foldXAtMidY },
+        { translateX: bw * 0.5 - c.foldXAtMidY },
       ],
     };
   });
@@ -742,18 +802,20 @@ export const BookPageTurnReader = forwardRef<
   const curlCreaseShadowStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
     const c = computeFingerCurlTransform({
       fx: fingerXSV.value,
       fy: fingerYSV.value,
       anchorX: anchorXSV.value,
       anchorY: anchorYSV.value,
       side,
-      width,
-      height,
-      diag,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
       isDoubleFlip,
     });
-    const shadowHalf = 20;
+    const shadowHalf = 16;
     const shift = side === 'right' ? shadowHalf : -shadowHalf;
     return {
       opacity: curlFlatSV.value === 1 || c.flat ? 0 : c.shadowStrength,
@@ -768,28 +830,30 @@ export const BookPageTurnReader = forwardRef<
   const curlBackFlapStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
-    const flapPageW = isDoubleFlip ? halfWidth : width;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
+    const flapW = isDoubleFlip ? bookHalfWidthSV.value : bw;
     const c = computeFingerCurlTransform({
       fx: fingerXSV.value,
       fy: fingerYSV.value,
       anchorX: anchorXSV.value,
       anchorY: anchorYSV.value,
       side,
-      width,
-      height,
-      diag,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
       isDoubleFlip,
     });
 
-    const relEdgeX = side === 'right' ? -flapPageW * 0.5 : flapPageW * 0.5;
-    const relEdgeY = anchorYSV.value - height * 0.5;
+    const relEdgeX = side === 'right' ? -flapW * 0.5 : flapW * 0.5;
+    const relEdgeY = anchorYSV.value - bh * 0.5;
     const cosT = Math.cos(c.tiltRad);
     const sinT = Math.sin(c.tiltRad);
     const rotEdgeX = relEdgeX * cosT - relEdgeY * sinT;
     const rotEdgeY = relEdgeX * sinT + relEdgeY * cosT;
 
-    const tx = c.fxInMask - flapPageW * 0.5 - rotEdgeX;
-    const ty = c.fyInMask - height * 0.5 - rotEdgeY;
+    const tx = c.fxInMask - flapW * 0.5 - rotEdgeX;
+    const ty = c.fyInMask - bh * 0.5 - rotEdgeY;
 
     return {
       transform: [
@@ -803,19 +867,21 @@ export const BookPageTurnReader = forwardRef<
   const curlRollHighlightStyle = useAnimatedStyle(() => {
     const side: TurnSide = turnSideSV.value === 0 ? 'right' : 'left';
     const isDoubleFlip = isDoubleFlipSV.value === 1;
+    const bw = bookWidthSV.value;
+    const bh = bookHeightSV.value;
     const c = computeFingerCurlTransform({
       fx: fingerXSV.value,
       fy: fingerYSV.value,
       anchorX: anchorXSV.value,
       anchorY: anchorYSV.value,
       side,
-      width,
-      height,
-      diag,
+      width: bw,
+      height: bh,
+      diag: bookDiag,
       isDoubleFlip,
     });
     return {
-      opacity: curlFlatSV.value === 1 || c.flat ? 0 : c.shadowStrength,
+      opacity: curlFlatSV.value === 1 || c.flat ? 0 : c.shadowStrength * 0.85,
     };
   });
 
@@ -898,12 +964,12 @@ export const BookPageTurnReader = forwardRef<
     isDoubleLayout &&
     (currentSpread.displayPages.length === 2 || currentSpread.isWide);
 
-  const paperBackColor = isDarkTheme ? '#262932' : '#f4f0e6';
+  const paperBackColor = isDarkTheme ? '#181a20' : '#f4f0e6';
   const leafBorderColor = isDarkTheme
-    ? 'rgba(255,255,255,0.22)'
-    : 'rgba(0,0,0,0.18)';
+    ? 'rgba(255,255,255,0.18)'
+    : 'rgba(0,0,0,0.16)';
 
-  const flapPageW = activeTurn?.useDoubleFlip ? halfWidth : width;
+  const flapPageW = activeTurn?.useDoubleFlip ? bookRect.halfWidth : bookRect.width;
 
   return (
     <GestureDetector gesture={panGesture}>
@@ -946,21 +1012,35 @@ export const BookPageTurnReader = forwardRef<
           animationMode === 'book' ? (
             <View
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor }]}
+              style={[
+                styles.bookStage,
+                {
+                  left: bookRect.left,
+                  top: bookRect.top,
+                  width: bookRect.width,
+                  height: bookRect.height,
+                  backgroundColor,
+                },
+              ]}
             >
-              {/* Layer 1: Revealed page underneath */}
+              {/* Layer 1: Revealed page underneath (strictly confined to rendered book rect) */}
               {activeTurn.useDoubleFlip && turnTargetSpread ? (
-                <View style={[styles.fullAbs, { width, height }]}>
+                <View style={[styles.fullAbs, { width: bookRect.width, height: bookRect.height }]}>
                   {activeTurn.side === 'right' ? (
                     <>
-                      <View style={[styles.halfSlot, { left: 0, width: halfWidth, height }]}>
+                      <View
+                        style={[
+                          styles.halfSlot,
+                          { left: 0, width: bookRect.halfWidth, height: bookRect.height },
+                        ]}
+                      >
                         <SpreadHalfRenderer
                           client={client}
                           bookId={bookId}
                           spread={currentSpread}
                           side="left"
-                          halfWidth={halfWidth}
-                          height={height}
+                          halfWidth={bookRect.halfWidth}
+                          height={bookRect.height}
                           backgroundColor={backgroundColor}
                           downloadedBook={downloadedBook}
                         />
@@ -968,7 +1048,11 @@ export const BookPageTurnReader = forwardRef<
                       <View
                         style={[
                           styles.halfSlot,
-                          { left: halfWidth, width: halfWidth, height },
+                          {
+                            left: bookRect.halfWidth,
+                            width: bookRect.halfWidth,
+                            height: bookRect.height,
+                          },
                         ]}
                       >
                         <SpreadHalfRenderer
@@ -976,8 +1060,8 @@ export const BookPageTurnReader = forwardRef<
                           bookId={bookId}
                           spread={turnTargetSpread}
                           side="right"
-                          halfWidth={halfWidth}
-                          height={height}
+                          halfWidth={bookRect.halfWidth}
+                          height={bookRect.height}
                           backgroundColor={backgroundColor}
                           downloadedBook={downloadedBook}
                         />
@@ -985,14 +1069,19 @@ export const BookPageTurnReader = forwardRef<
                     </>
                   ) : (
                     <>
-                      <View style={[styles.halfSlot, { left: 0, width: halfWidth, height }]}>
+                      <View
+                        style={[
+                          styles.halfSlot,
+                          { left: 0, width: bookRect.halfWidth, height: bookRect.height },
+                        ]}
+                      >
                         <SpreadHalfRenderer
                           client={client}
                           bookId={bookId}
                           spread={turnTargetSpread}
                           side="left"
-                          halfWidth={halfWidth}
-                          height={height}
+                          halfWidth={bookRect.halfWidth}
+                          height={bookRect.height}
                           backgroundColor={backgroundColor}
                           downloadedBook={downloadedBook}
                         />
@@ -1000,7 +1089,11 @@ export const BookPageTurnReader = forwardRef<
                       <View
                         style={[
                           styles.halfSlot,
-                          { left: halfWidth, width: halfWidth, height },
+                          {
+                            left: bookRect.halfWidth,
+                            width: bookRect.halfWidth,
+                            height: bookRect.height,
+                          },
                         ]}
                       >
                         <SpreadHalfRenderer
@@ -1008,8 +1101,8 @@ export const BookPageTurnReader = forwardRef<
                           bookId={bookId}
                           spread={currentSpread}
                           side="right"
-                          halfWidth={halfWidth}
-                          height={height}
+                          halfWidth={bookRect.halfWidth}
+                          height={bookRect.height}
                           backgroundColor={backgroundColor}
                           downloadedBook={downloadedBook}
                         />
@@ -1022,8 +1115,8 @@ export const BookPageTurnReader = forwardRef<
                   client={client}
                   bookId={bookId}
                   spread={turnTargetSpread}
-                  width={width}
-                  height={height}
+                  width={bookRect.width}
+                  height={bookRect.height}
                   fitMode={fitMode}
                   backgroundColor={backgroundColor}
                   downloadedBook={downloadedBook}
@@ -1043,9 +1136,9 @@ export const BookPageTurnReader = forwardRef<
                 style={[
                   styles.creaseMask,
                   {
-                    top: (height - diag) * 0.5,
-                    width: diag,
-                    height: diag,
+                    top: (bookRect.height - bookDiag) * 0.5,
+                    width: bookDiag,
+                    height: bookDiag,
                   },
                   curlOuterMaskStyle,
                 ]}
@@ -1053,7 +1146,7 @@ export const BookPageTurnReader = forwardRef<
                 <Animated.View
                   style={[
                     styles.innerFull,
-                    { width, height },
+                    { width: bookRect.width, height: bookRect.height },
                     curlInnerUnpeeledStyle,
                   ]}
                 >
@@ -1061,8 +1154,8 @@ export const BookPageTurnReader = forwardRef<
                     client={client}
                     bookId={bookId}
                     spread={currentSpread}
-                    width={width}
-                    height={height}
+                    width={bookRect.width}
+                    height={bookRect.height}
                     fitMode={fitMode}
                     backgroundColor={backgroundColor}
                     downloadedBook={downloadedBook}
@@ -1073,29 +1166,33 @@ export const BookPageTurnReader = forwardRef<
               {/* Keep center spine gutter over the seam in 2-page spread mode */}
               {activeTurn.useDoubleFlip ? (
                 <SpineGutterShadow
-                  x={halfWidth}
-                  height={height}
+                  x={bookRect.halfWidth}
+                  height={bookRect.height}
                   isDarkTheme={isDarkTheme}
                 />
               ) : null}
 
-              {/* Layer 3: Under-crease cast shadow projected onto the revealed page */}
+              {/* Layer 3: Soft feathered under-crease cast shadow onto the revealed page */}
               <Animated.View
                 style={[
                   styles.creaseShadowWrap,
                   {
-                    top: (height - diag) * 0.5,
-                    height: diag,
+                    top: (bookRect.height - bookDiag) * 0.5,
+                    height: bookDiag,
                     flexDirection:
                       activeTurn.side === 'right' ? 'row' : 'row-reverse',
                   },
                   curlCreaseShadowStyle,
                 ]}
               >
-                <View style={[styles.shadowBand, { width: 8, backgroundColor: 'rgba(0,0,0,0.42)' }]} />
-                <View style={[styles.shadowBand, { width: 10, backgroundColor: 'rgba(0,0,0,0.24)' }]} />
-                <View style={[styles.shadowBand, { width: 10, backgroundColor: 'rgba(0,0,0,0.12)' }]} />
-                <View style={[styles.shadowBand, { width: 12, backgroundColor: 'rgba(0,0,0,0.04)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.34)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.24)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.17)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.11)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.07)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.04)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.02)' }]} />
+                <View style={[styles.shadowBand, { width: 4, backgroundColor: 'rgba(0,0,0,0.01)' }]} />
               </Animated.View>
 
               {/* Layer 4: Curled-over back flap clipped flush to the exact fold line L */}
@@ -1104,9 +1201,9 @@ export const BookPageTurnReader = forwardRef<
                 style={[
                   styles.creaseMask,
                   {
-                    top: (height - diag) * 0.5,
-                    width: diag,
-                    height: diag,
+                    top: (bookRect.height - bookDiag) * 0.5,
+                    width: bookDiag,
+                    height: bookDiag,
                   },
                   curlOuterMaskStyle,
                 ]}
@@ -1117,7 +1214,7 @@ export const BookPageTurnReader = forwardRef<
                     styles.leafShadow,
                     {
                       width: flapPageW,
-                      height,
+                      height: bookRect.height,
                       backgroundColor: paperBackColor,
                       borderColor: leafBorderColor,
                       borderWidth: StyleSheet.hairlineWidth,
@@ -1131,8 +1228,8 @@ export const BookPageTurnReader = forwardRef<
                       bookId={bookId}
                       spread={turnTargetSpread}
                       side={activeTurn.side === 'right' ? 'left' : 'right'}
-                      halfWidth={halfWidth}
-                      height={height}
+                      halfWidth={bookRect.halfWidth}
+                      height={bookRect.height}
                       backgroundColor={paperBackColor}
                       downloadedBook={downloadedBook}
                     />
@@ -1140,7 +1237,11 @@ export const BookPageTurnReader = forwardRef<
                     <View
                       style={[
                         styles.fullAbs,
-                        { width: flapPageW, height, backgroundColor: paperBackColor },
+                        {
+                          width: flapPageW,
+                          height: bookRect.height,
+                          backgroundColor: paperBackColor,
+                        },
                       ]}
                     >
                       <View
@@ -1148,7 +1249,7 @@ export const BookPageTurnReader = forwardRef<
                           styles.fullAbs,
                           {
                             width: flapPageW,
-                            height,
+                            height: bookRect.height,
                             opacity: 0.16,
                             transform: [{ scaleX: -1 }],
                           },
@@ -1159,7 +1260,7 @@ export const BookPageTurnReader = forwardRef<
                           bookId={bookId}
                           spread={currentSpread}
                           width={flapPageW}
-                          height={height}
+                          height={bookRect.height}
                           fitMode={fitMode}
                           backgroundColor={paperBackColor}
                           downloadedBook={downloadedBook}
@@ -1169,24 +1270,28 @@ export const BookPageTurnReader = forwardRef<
                   )}
                 </Animated.View>
 
-                {/* Cylindrical paper-bend highlight & fold shadow running along crease L */}
+                {/* Soft feathered cylindrical paper-bend highlight running along crease L */}
                 <Animated.View
                   style={[
                     styles.rollHighlightWrap,
                     {
-                      left: activeTurn.side === 'right' ? diag - 56 : 0,
-                      height: diag,
+                      left: activeTurn.side === 'right' ? bookDiag - 36 : 0,
+                      height: bookDiag,
                       flexDirection:
                         activeTurn.side === 'right' ? 'row-reverse' : 'row',
                     },
                     curlRollHighlightStyle,
                   ]}
                 >
-                  <View style={{ width: 6, backgroundColor: 'rgba(0,0,0,0.30)' }} />
-                  <View style={{ width: 10, backgroundColor: 'rgba(255,255,255,0.34)' }} />
-                  <View style={{ width: 14, backgroundColor: 'rgba(255,255,255,0.14)' }} />
-                  <View style={{ width: 14, backgroundColor: 'rgba(0,0,0,0.08)' }} />
-                  <View style={{ width: 12, backgroundColor: 'rgba(0,0,0,0.02)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(0,0,0,0.22)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(0,0,0,0.10)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(255,255,255,0.20)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(255,255,255,0.05)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(0,0,0,0.06)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(0,0,0,0.03)' }} />
+                  <View style={{ width: 4, backgroundColor: 'rgba(0,0,0,0.01)' }} />
                 </Animated.View>
               </Animated.View>
             </View>
@@ -1294,6 +1399,10 @@ const styles = StyleSheet.create({
     position: 'relative',
     overflow: 'hidden',
   },
+  bookStage: {
+    position: 'absolute',
+    overflow: 'hidden',
+  },
   fullAbs: {
     position: 'absolute',
     top: 0,
@@ -1330,7 +1439,7 @@ const styles = StyleSheet.create({
   creaseShadowWrap: {
     position: 'absolute',
     left: 0,
-    width: 40,
+    width: 32,
   },
   shadowBand: {
     height: '100%',
@@ -1338,7 +1447,7 @@ const styles = StyleSheet.create({
   rollHighlightWrap: {
     position: 'absolute',
     top: 0,
-    width: 56,
+    width: 36,
   },
   shadowOverlay: {
     ...StyleSheet.absoluteFill,

@@ -4,6 +4,7 @@ import {
   computeCurlMaskDimensions,
   computeDragProgress,
   computeFingerCurlTransform,
+  computeRenderedBookRect,
   computeSinglePageTurnGeometry,
   computeSpreadFlipGeometry,
   constrainCurlFinger,
@@ -402,5 +403,80 @@ describe('computeFingerCurlTransform', () => {
   test('mapEffectiveCurlX blends near-edge raw X with interior drag-relative X', () => {
     expect(mapEffectiveCurlX(900, 998, 1000, 500)).toBeCloseTo(900, 0);
     expect(mapEffectiveCurlX(400, 500, 1000, 500)).toBeCloseTo(900);
+  });
+});
+
+describe('computeRenderedBookRect', () => {
+  test('excludes black pillarbox bars on wide 20:9 landscape phone with 2 manga pages', () => {
+    const pages = [makePage(2, 800, 1200), makePage(3, 800, 1200)];
+    const spreads = buildSpreads(pages, {
+      mode: 'double',
+      separateCover: false,
+      direction: 'RTL',
+    });
+    const rect = computeRenderedBookRect({
+      spread: spreads[0],
+      viewportWidth: 915,
+      viewportHeight: 412,
+      isDoubleLayout: true,
+      fitMode: 'contain',
+    });
+    const expectedHalf = Math.round(412 * (800 / 1200));
+    expect(rect.halfWidth).toBe(expectedHalf);
+    expect(rect.width).toBe(expectedHalf * 2);
+    expect(rect.height).toBe(412);
+    expect(rect.left).toBe(Math.floor(915 / 2) - expectedHalf);
+    expect(rect.left).toBeGreaterThan(100);
+    expect(rect.top).toBe(0);
+  });
+
+  test('excludes black letterbox bars on portrait phone with single page (contain)', () => {
+    const spreads = buildSpreads([makePage(1, 800, 1200)], {
+      mode: 'single',
+      separateCover: true,
+      direction: 'LTR',
+    });
+    const rect = computeRenderedBookRect({
+      spread: spreads[0],
+      viewportWidth: 412,
+      viewportHeight: 915,
+      isDoubleLayout: false,
+      fitMode: 'contain',
+    });
+    expect(rect.left).toBe(0);
+    expect(rect.width).toBe(412);
+    expect(rect.height).toBe(Math.round(412 * (1200 / 800)));
+    expect(rect.top).toBeGreaterThan(100);
+  });
+
+  test('handles wide double-page spread and missing dimensions gracefully', () => {
+    const wide = buildSpreads([makePage(4, 1600, 1100)], {
+      mode: 'double',
+      separateCover: false,
+      direction: 'LTR',
+    });
+    const wideRect = computeRenderedBookRect({
+      spread: wide[0],
+      viewportWidth: 915,
+      viewportHeight: 412,
+      isDoubleLayout: true,
+      fitMode: 'contain',
+    });
+    expect(wideRect.width).toBe(Math.round(412 * (1600 / 1100)));
+    expect(wideRect.left).toBeGreaterThan(0);
+
+    const noDimsSpread = buildSpreads(
+      [{ number: 1, fileName: 'p1.jpg', mediaType: 'image/jpeg', width: 0, height: 0 }],
+      { mode: 'single', separateCover: true, direction: 'LTR' }
+    );
+    const fallbackRect = computeRenderedBookRect({
+      spread: noDimsSpread[0],
+      viewportWidth: 915,
+      viewportHeight: 412,
+      isDoubleLayout: false,
+      fitMode: 'contain',
+    });
+    expect(fallbackRect.width).toBeLessThan(915);
+    expect(fallbackRect.left).toBeGreaterThan(0);
   });
 });
