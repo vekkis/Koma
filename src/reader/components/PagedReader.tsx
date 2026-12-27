@@ -40,6 +40,7 @@ interface PagedReaderProps {
   height: number;
   fitMode: FitMode;
   isDarkTheme: boolean;
+  pageTurnAnimation?: 'slide' | 'none';
   downloadedBook?: DownloadedBookRecord | null;
   onSpreadChange: (spread: ReaderSpread, spreadIndex: number) => void;
   onTap: (x: number, y: number) => void;
@@ -63,6 +64,7 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
       height,
       fitMode,
       isDarkTheme,
+      pageTurnAnimation = 'slide',
       downloadedBook,
       onSpreadChange,
       onTap,
@@ -239,7 +241,10 @@ export const PagedReader = forwardRef<PagedReaderHandle, PagedReaderProps>(
         currentLogicalRef.current = nextLogical;
         currentPageRef.current = getSyncPageForSpread(spreads[nextLogical]);
         setActiveLogicalIndex(nextLogical);
-        listRef.current?.scrollToIndex({ index: visualIdx, animated: true });
+        listRef.current?.scrollToIndex({
+          index: visualIdx,
+          animated: pageTurnAnimation !== 'none',
+        });
         onSpreadChange(spreads[nextLogical], nextLogical);
       },
     }));

@@ -27,6 +27,9 @@ import {
   useSeries,
 } from '@/hooks/useKomgaQueries';
 import {
+  BookPageTurnReader,
+} from '@/reader/components/BookPageTurnReader';
+import {
   ContinuousReader,
   type ContinuousReaderHandle,
 } from '@/reader/components/ContinuousReader';
@@ -1220,6 +1223,31 @@ export default function ReaderScreen() {
           onPageChange={reportPageProgress}
           onTap={handleTap}
         />
+      ) : effectivePrefs.pageTurnAnimation === 'book' ||
+        effectivePrefs.pageTurnAnimation === 'cover' ? (
+        <BookPageTurnReader
+          ref={pagedRef}
+          client={client}
+          bookId={activeBook.id}
+          spreads={spreads}
+          initialPage={currentPage}
+          direction={isRtl ? 'RTL' : 'LTR'}
+          width={width}
+          height={height}
+          fitMode={effectivePrefs.fitMode}
+          isDarkTheme={theme.isDark}
+          backgroundColor={theme.background}
+          isDoubleLayout={effectiveSpreadMode === 'double'}
+          animationMode={effectivePrefs.pageTurnAnimation}
+          downloadedBook={activeDownloadedBook}
+          onSpreadChange={handleSpreadChange}
+          onTap={handleTap}
+          onReachedEnd={() => {
+            if (activeNextBook) {
+              setHudVisible(true);
+            }
+          }}
+        />
       ) : (
         <PagedReader
           ref={pagedRef}
@@ -1232,6 +1260,7 @@ export default function ReaderScreen() {
           height={height}
           fitMode={effectivePrefs.fitMode}
           isDarkTheme={theme.isDark}
+          pageTurnAnimation={effectivePrefs.pageTurnAnimation}
           downloadedBook={activeDownloadedBook}
           onSpreadChange={handleSpreadChange}
           onTap={handleTap}

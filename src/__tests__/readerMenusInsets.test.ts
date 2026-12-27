@@ -214,6 +214,7 @@ function makePrefs(
     spreadMode: 'auto',
     separateCover: true,
     fitMode: 'contain',
+    pageTurnAnimation: 'slide',
     continuousScroll: false,
     backgroundTheme: 'oled',
     brightnessDim: 0,

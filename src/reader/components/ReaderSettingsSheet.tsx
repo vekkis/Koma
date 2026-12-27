@@ -16,6 +16,7 @@ import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import type {
   EffectiveReaderPrefs,
   FitMode,
+  PageTurnAnimation,
   SpreadMode,
 } from '@/store/settingsStore';
 import { colors, type ReaderBackgroundTheme, readerThemes } from '@/theme/colors';
@@ -38,6 +39,7 @@ export interface ReaderSettingsSheetProps {
       spreadMode: SpreadMode;
       separateCover: boolean;
       fitMode: FitMode;
+      pageTurnAnimation: PageTurnAnimation;
       continuousScroll: boolean;
     }>
   ) => void;
@@ -48,6 +50,7 @@ export interface ReaderSettingsSheetProps {
       spreadMode: SpreadMode;
       separateCover: boolean;
       fitMode: FitMode;
+      pageTurnAnimation: PageTurnAnimation;
       continuousScroll: boolean;
       backgroundTheme: ReaderBackgroundTheme;
       brightnessDim: number;
@@ -149,8 +152,8 @@ export function ReaderSettingsSheetContent({
   const [scope, setScope] = useState<'series' | 'global'>('series');
 
   const updateDirectional = (
-    key: 'readingDirection' | 'spreadMode' | 'separateCover' | 'fitMode',
-    val: ReaderDirection | SpreadMode | boolean | FitMode
+    key: 'readingDirection' | 'spreadMode' | 'separateCover' | 'fitMode' | 'pageTurnAnimation',
+    val: ReaderDirection | SpreadMode | boolean | FitMode | PageTurnAnimation
   ) => {
     if (scope === 'series') {
       onUpdateSeries({ [key]: val });
@@ -270,6 +273,20 @@ export function ReaderSettingsSheetContent({
                   { value: 'height', label: 'Korkeus' },
                 ]}
               />
+
+              {!prefs.continuousScroll ? (
+                <OptionGroup
+                  title="Sivunkääntöanimaatio"
+                  value={prefs.pageTurnAnimation}
+                  onChange={(val) => updateDirectional('pageTurnAnimation', val)}
+                  options={[
+                    { value: 'slide', label: 'Perinteinen' },
+                    { value: 'book', label: 'Kirja (3D)' },
+                    { value: 'cover', label: 'Liuku päältä' },
+                    { value: 'none', label: 'Ei animaatiota' },
+                  ]}
+                />
+              ) : null}
             </>
           ) : null}
 

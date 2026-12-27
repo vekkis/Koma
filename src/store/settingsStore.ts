@@ -8,12 +8,28 @@ import type { ReaderBackgroundTheme } from '@/theme/colors';
 
 export type SpreadMode = 'auto' | 'single' | 'double';
 export type FitMode = 'contain' | 'width' | 'height';
+export type PageTurnAnimation = 'slide' | 'book' | 'cover' | 'none';
+
+export const PAGE_TURN_ANIMATIONS: readonly PageTurnAnimation[] = [
+  'slide',
+  'book',
+  'cover',
+  'none',
+];
+
+export function isValidPageTurnAnimation(value: unknown): value is PageTurnAnimation {
+  return (
+    typeof value === 'string' &&
+    (PAGE_TURN_ANIMATIONS as readonly string[]).includes(value)
+  );
+}
 
 export interface SeriesReaderPrefs {
   readingDirection?: ReaderDirection;
   spreadMode?: SpreadMode;
   separateCover?: boolean;
   fitMode?: FitMode;
+  pageTurnAnimation?: PageTurnAnimation;
   continuousScroll?: boolean;
   autoDownloadNextCount?: number;
 }
@@ -23,6 +39,7 @@ export interface SettingsState {
   spreadMode: SpreadMode;
   separateCover: boolean;
   fitMode: FitMode;
+  pageTurnAnimation: PageTurnAnimation;
   continuousScroll: boolean;
   backgroundTheme: ReaderBackgroundTheme;
   brightnessDim: number;
@@ -60,6 +77,7 @@ export interface EffectiveReaderPrefs {
   spreadMode: SpreadMode;
   separateCover: boolean;
   fitMode: FitMode;
+  pageTurnAnimation: PageTurnAnimation;
   continuousScroll: boolean;
   backgroundTheme: ReaderBackgroundTheme;
   brightnessDim: number;
@@ -74,6 +92,7 @@ export function resolveEffectiveReaderPrefs(
     | 'spreadMode'
     | 'separateCover'
     | 'fitMode'
+    | 'pageTurnAnimation'
     | 'continuousScroll'
     | 'backgroundTheme'
     | 'brightnessDim'
@@ -91,6 +110,7 @@ export function resolveEffectiveReaderPrefs(
     spreadMode: override?.spreadMode ?? settings.spreadMode,
     separateCover: override?.separateCover ?? settings.separateCover,
     fitMode: override?.fitMode ?? settings.fitMode,
+    pageTurnAnimation: override?.pageTurnAnimation ?? settings.pageTurnAnimation,
     continuousScroll: override?.continuousScroll ?? settings.continuousScroll,
     backgroundTheme: settings.backgroundTheme,
     brightnessDim: settings.brightnessDim,
@@ -122,6 +142,7 @@ export const useSettingsStore = create<SettingsState>()(
       spreadMode: 'auto',
       separateCover: true,
       fitMode: 'contain',
+      pageTurnAnimation: 'slide',
       continuousScroll: false,
       backgroundTheme: 'oled',
       brightnessDim: 0,
@@ -162,6 +183,7 @@ export const useSettingsStore = create<SettingsState>()(
         spreadMode: state.spreadMode,
         separateCover: state.separateCover,
         fitMode: state.fitMode,
+        pageTurnAnimation: state.pageTurnAnimation,
         continuousScroll: state.continuousScroll,
         backgroundTheme: state.backgroundTheme,
         brightnessDim: state.brightnessDim,
@@ -177,6 +199,9 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...currentState,
           ...persisted,
+          pageTurnAnimation: isValidPageTurnAnimation(persisted.pageTurnAnimation)
+            ? persisted.pageTurnAnimation
+            : currentState.pageTurnAnimation,
           continuousScroll:
             typeof persisted.continuousScroll === 'boolean'
               ? persisted.continuousScroll

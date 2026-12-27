@@ -253,6 +253,9 @@ const mockContinuousHandle = {
   scrollBy: jest.fn(),
 };
 
+jest.mock('@/reader/components/BookPageTurnReader', () => ({
+  BookPageTurnReader: 'BookPageTurnReader',
+}));
 jest.mock('@/reader/components/PagedReader', () => ({
   PagedReader: 'PagedReader',
 }));

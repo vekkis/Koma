@@ -22,7 +22,13 @@ import { downloadManager } from '@/downloads/downloadService';
 import { formatBytes } from '@/downloads/localFirst';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
-import { type FitMode, type SpreadMode, clampAutoDownloadCount, useSettingsStore } from '@/store/settingsStore';
+import {
+  type FitMode,
+  type PageTurnAnimation,
+  type SpreadMode,
+  clampAutoDownloadCount,
+  useSettingsStore,
+} from '@/store/settingsStore';
 import { useSyncStore } from '@/sync/progressSyncManager';
 import { progressSyncManager, queryClient } from '@/sync/syncService';
 import { colors, type ReaderBackgroundTheme, readerThemes } from '@/theme/colors';
@@ -237,6 +243,18 @@ export default function SettingsScreen() {
             { value: 'contain', label: 'Sovita' },
             { value: 'width', label: 'Leveys' },
             { value: 'height', label: 'Korkeus' },
+          ]}
+        />
+
+        <Text style={styles.label}>Sivunkääntöanimaatio</Text>
+        <SegmentedRow<PageTurnAnimation>
+          value={settings.pageTurnAnimation}
+          onChange={(v) => settings.setDefaults({ pageTurnAnimation: v })}
+          options={[
+            { value: 'slide', label: 'Perinteinen' },
+            { value: 'book', label: 'Kirja (3D)' },
+            { value: 'cover', label: 'Liuku päältä' },
+            { value: 'none', label: 'Ei animaatiota' },
           ]}
         />
 
