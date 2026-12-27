@@ -1,36 +1,37 @@
-# Koma — Komga-sarjakuva- ja mangalukija
+# Koma — Komga Comic & Manga Reader
 
-**Koma** on React Native / Expo -pohjainen mobiili- ja tablettisovellus [Komga](https://komga.org/)-sarjakuvapalvelimelle.
+**Koma** is a React Native / Expo mobile and tablet reader for [Komga](https://komga.org/) comic and manga servers.
 
-## Ominaisuudet
+## Features
 
-- **Sivutason synkronointi eri laitteiden välillä** Komgan oman `read-progress`-rajapinnan kautta (`PATCH/DELETE /api/v1/books/{bookId}/read-progress`).
-- **Offline-synkronointijono & ristiriitojen tunnistus:** puskuroi sivunvaihdot `AsyncStorage`:en verkkokatkojen yli, yhdistää saman kirjan päivitykset ja näyttää selkeän valintabannerin jos toinen laite on lukenut eri sivulle.
-- **Lukusuunnat:** länsimainen (**LTR**), manga (**RTL**) ja **Webtoon** (saumaton pystyvieritys). Perii oletuksena Komgan sarjakohtaisen lukusuunnan ja tukee sarjakohtaisia ylikirjoituksia.
-- **Tabletin aukeamanäkymä:** automaattinen 2 sivun rinnakkaisnäkymä vaaka-asennossa, kansisivun erottelu ja leveiden kaksoissivujen automaattinen tunnistus.
-- **Älykäs sivujen esilataus:** liukuva esilatausikkuna `expo-image`-välimuistiin (erikseen säädettävä Wi-Fi:lle ja mobiilidatalle).
-- **Kirjautuminen:** tuki sekä **Komga API-avaimelle (`X-API-Key`)** että **sähköposti & salasana (`Basic Auth`)** -kirjautumiselle (`expo-secure-store`).
-- **Selaus:** Etusivu (*Jatka lukemista*, *Seuraavaksi vuorossa*, *Viimeksi lisätyt*), Kirjastot & Sarjat suodattimilla, Kokoelmat & Lukulistat sekä haku.
-- **Responsiivinen käyttöliittymä:** puhelimilla alavalikko (Tabs), tableteilla vasen sivupalkki (Navigation Rail).
+- **Cross-device page-level sync** via Komga's `read-progress` API (`PATCH/DELETE /api/v1/books/{bookId}/read-progress`).
+- **Offline downloads & sync queue:** download books for local-first reading, buffer page progress in `AsyncStorage` across network outages, coalesce updates per book, and show a conflict banner if another device progressed differently.
+- **Reading directions & continuous scrolling:** Western (**LTR**), Manga (**RTL**), **Webtoon** (seamless vertical scroll), and optional continuous multi-book scrolling. Inherits Komga's per-series reading direction by default with per-series overrides.
+- **Tablet two-page spread view:** automatic side-by-side spreads in landscape orientation, cover page separation, and automatic wide double-page detection.
+- **Smart page prefetching:** sliding prefetch window into the `expo-image` cache (configurable separately for Wi-Fi and mobile data).
+- **Authentication:** supports both **Komga API Key (`X-API-Key`)** and **email & password (`Basic Auth`)**, stored securely with `expo-secure-store`.
+- **Browsing:** Home (*Keep Reading*, *On Deck*, *Recently Added*), Libraries & Series with filters, Collections & Read Lists, Downloads, and Search.
+- **Responsive UI:** bottom tab bar on phones and left navigation rail on tablets.
+- **In-app Android updates & CI/CD:** checks GitHub Releases for newer `.apk` builds and builds signed release APKs automatically via GitHub Actions.
 
-## Käyttöönotto (Expo Go)
+## Getting Started (Expo Go)
 
 ```powershell
 npm install
 npx expo start
 ```
 
-Skannaa QR-koodi Android- tai iOS-laitteella **Expo Go** -sovelluksella.
+Scan the QR code on an Android or iOS device using **Expo Go** (or build a native development/release binary with `npx expo run:android`).
 
-> **Huomio kotipalvelimen HTTP-yhteyksistä:** Paikallisverkon `http://`-osoitteet (esim. `http://192.168.1.50:25600`) on sallittu konfiguraatiossa (`expo-build-properties` Androidille ja `NSAllowsLocalNetworking` iOS:lle).
+> **Note on local HTTP servers:** Local network `http://` addresses (for example `http://192.168.1.50:25600`) are allowed in the app configuration (`expo-build-properties` on Android and `NSAllowsLocalNetworking` on iOS).
 
-## Testit ja tyyppitarkistus
+## Tests & Typechecking
 
 ```powershell
 npx tsc --noEmit
 npm test -- --watchAll=false
 ```
 
-## Komga API-avaimen luonti
+## Creating a Komga API Key
 
-Avaa Komgan web-käyttöliittymä → **Oma tili (Account Settings)** → **API-avaimet (API Keys)** → **Luo uusi avain**. Liitä avain Koman kirjautumisruutuun.
+Open the Komga web UI → **Account Settings** → **API Keys** → **Generate new API key**, then paste the key into Koma's login screen.
