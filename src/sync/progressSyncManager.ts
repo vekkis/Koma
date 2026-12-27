@@ -10,8 +10,8 @@ import {
   resolveProgressConflict,
 } from './conflictResolver';
 
-export const SYNC_QUEUE_STORAGE_KEY = '@koma/sync_queue_v1';
-export const SYNC_CONFLICTS_STORAGE_KEY = '@koma/sync_conflicts_v1';
+export const SYNC_QUEUE_STORAGE_KEY = '@sivu/sync_queue_v1';
+export const SYNC_CONFLICTS_STORAGE_KEY = '@sivu/sync_conflicts_v1';
 export const DEFAULT_DEBOUNCE_MS = 600;
 const MAX_BACKOFF_MS = 30_000;
 

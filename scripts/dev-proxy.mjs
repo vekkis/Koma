@@ -83,6 +83,6 @@ const server = http.createServer((req, res) => {
 
 server.listen(listenPort, '127.0.0.1', () => {
   console.log(
-    `Koma dev CORS proxy listening at http://localhost:${listenPort} -> ${targetBase.origin}`
+    `sivu dev CORS proxy listening at http://localhost:${listenPort} -> ${targetBase.origin}`
   );
 });

@@ -89,7 +89,7 @@ function AppShell() {
   }, [isHydrated, credentials, segments, router]);
 
   if (!isHydrated) {
-    return <LoadingView label="Käynnistetään Komaa…" />;
+    return <LoadingView label="Käynnistetään sivua…" />;
   }
 
   return (

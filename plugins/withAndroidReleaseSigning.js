@@ -1,29 +1,29 @@
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const RELEASE_SIGNING_CONFIG = `        release {
-            def storeFilePath = findProperty('KOMA_UPLOAD_STORE_FILE') ?: System.getenv('KOMA_UPLOAD_STORE_FILE')
+            def storeFilePath = findProperty('SIVU_UPLOAD_STORE_FILE') ?: System.getenv('SIVU_UPLOAD_STORE_FILE')
             if (storeFilePath) {
                 storeFile file(storeFilePath)
-                storePassword(findProperty('KOMA_UPLOAD_STORE_PASSWORD') ?: System.getenv('KOMA_UPLOAD_STORE_PASSWORD'))
-                keyAlias(findProperty('KOMA_UPLOAD_KEY_ALIAS') ?: System.getenv('KOMA_UPLOAD_KEY_ALIAS'))
-                keyPassword(findProperty('KOMA_UPLOAD_KEY_PASSWORD') ?: System.getenv('KOMA_UPLOAD_KEY_PASSWORD'))
+                storePassword(findProperty('SIVU_UPLOAD_STORE_PASSWORD') ?: System.getenv('SIVU_UPLOAD_STORE_PASSWORD'))
+                keyAlias(findProperty('SIVU_UPLOAD_KEY_ALIAS') ?: System.getenv('SIVU_UPLOAD_KEY_ALIAS'))
+                keyPassword(findProperty('SIVU_UPLOAD_KEY_PASSWORD') ?: System.getenv('SIVU_UPLOAD_KEY_PASSWORD'))
             }
         }`;
 
 const RELEASE_BUILD_TYPE_SIGNING_LINE =
-  "signingConfig((findProperty('KOMA_UPLOAD_STORE_FILE') ?: System.getenv('KOMA_UPLOAD_STORE_FILE')) ? signingConfigs.release : signingConfigs.debug)";
+  "signingConfig((findProperty('SIVU_UPLOAD_STORE_FILE') ?: System.getenv('SIVU_UPLOAD_STORE_FILE')) ? signingConfigs.release : signingConfigs.debug)";
 
 /**
  * Injects optional release signing configuration driven by Gradle properties
- * or environment variables (KOMA_UPLOAD_STORE_FILE, KOMA_UPLOAD_STORE_PASSWORD,
- * KOMA_UPLOAD_KEY_ALIAS, KOMA_UPLOAD_KEY_PASSWORD). Falls back to debug signing
- * when KOMA_UPLOAD_STORE_FILE is not set.
+ * or environment variables (SIVU_UPLOAD_STORE_FILE, SIVU_UPLOAD_STORE_PASSWORD,
+ * SIVU_UPLOAD_KEY_ALIAS, SIVU_UPLOAD_KEY_PASSWORD). Falls back to debug signing
+ * when SIVU_UPLOAD_STORE_FILE is not set.
  *
  * @param {string} buildGradle
  * @returns {string}
  */
 function applyAndroidReleaseSigning(buildGradle) {
-  if (buildGradle.includes('KOMA_UPLOAD_STORE_FILE')) {
+  if (buildGradle.includes('SIVU_UPLOAD_STORE_FILE')) {
     return buildGradle;
   }
 

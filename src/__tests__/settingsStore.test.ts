@@ -44,7 +44,7 @@ describe('settingsStore continuousScroll', () => {
     // Persisted payload includes continuousScroll
     expect(mockedStorage.setItem).toHaveBeenCalled();
     const lastCall = mockedStorage.setItem.mock.calls.at(-1);
-    expect(lastCall?.[0]).toBe('@koma/settings_v1');
+    expect(lastCall?.[0]).toBe('@sivu/settings_v1');
     const persisted = JSON.parse(lastCall?.[1] ?? '{}');
     expect(persisted.state.continuousScroll).toBe(true);
 

@@ -6,7 +6,7 @@ import type { BookDto, ReadingDirection } from '@/api/types';
 import { type DownloadFsAdapter, expoDownloadFsAdapter } from './fsAdapter';
 import type { DownloadedBookRecord, DownloadSnapshot } from './types';
 
-export const DOWNLOADS_STORAGE_KEY = '@koma/downloads_v1';
+export const DOWNLOADS_STORAGE_KEY = '@sivu/downloads_v1';
 const PAGE_CONCURRENCY = 3;
 
 export interface DownloadStorageAdapter {

@@ -155,7 +155,7 @@ export const useSettingsStore = create<SettingsState>()(
         }),
     }),
     {
-      name: '@koma/settings_v1',
+      name: '@sivu/settings_v1',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         defaultDirection: state.defaultDirection,

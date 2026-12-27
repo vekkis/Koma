@@ -98,7 +98,7 @@ export default function LoginScreen() {
               <Ionicons name="book" size={28} color={colors.textOnPrimary} />
             </View>
             <View>
-              <Text style={styles.brandName}>Koma</Text>
+              <Text style={styles.brandName}>sivu</Text>
               <Text style={styles.brandSub}>Komga-sarjakuva- ja mangalukija</Text>
             </View>
           </View>

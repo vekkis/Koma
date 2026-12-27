@@ -7,10 +7,10 @@ import { Platform } from 'react-native';
 import { compareVersions, isNewerVersion } from './versionCompare';
 
 export const GITHUB_RELEASES_URL =
-  'https://api.github.com/repos/vekkis/Koma/releases?per_page=10';
+  'https://api.github.com/repos/vekkis/sivu/releases?per_page=10';
 
-const UPDATE_TEMP_FILENAME = 'koma-update.apk.part';
-const UPDATE_FINAL_FILENAME = 'koma-update.apk';
+const UPDATE_TEMP_FILENAME = 'sivu-update.apk.part';
+const UPDATE_FINAL_FILENAME = 'sivu-update.apk';
 // Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION
 const INSTALL_INTENT_FLAGS = 0x10000001;
 

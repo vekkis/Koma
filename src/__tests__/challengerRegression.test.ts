@@ -1350,7 +1350,7 @@ describe('Challenger R3 continuous stream & state-machine probes', () => {
     });
   });
 
-  test('legacy @koma/settings_v1 hydration with missing or malformed continuousScroll', async () => {
+  test('legacy @sivu/settings_v1 hydration with missing or malformed continuousScroll', async () => {
     mockedStorage.getItem.mockResolvedValueOnce(
       JSON.stringify({
         state: {

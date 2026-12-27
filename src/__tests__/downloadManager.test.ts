@@ -77,9 +77,9 @@ function createFakeFs(): DownloadFsAdapter & {
     downloadedUrls,
     deletedBooks,
     isSupported: () => true,
-    ensureBookDir: async (bookId) => `file:///docs/koma-downloads/${bookId}`,
+    ensureBookDir: async (bookId) => `file:///docs/sivu-downloads/${bookId}`,
     getBookFileUri: (bookId, filename) =>
-      `file:///docs/koma-downloads/${bookId}/${filename}`,
+      `file:///docs/sivu-downloads/${bookId}/${filename}`,
     fileExistsWithSize: async (uri) => files.get(uri) ?? 0,
     downloadFile: async (url, destUri) => {
       downloadedUrls.push(url);
@@ -92,7 +92,7 @@ function createFakeFs(): DownloadFsAdapter & {
     },
     deleteBookDir: async (bookId) => {
       deletedBooks.push(bookId);
-      const prefix = `file:///docs/koma-downloads/${bookId}/`;
+      const prefix = `file:///docs/sivu-downloads/${bookId}/`;
       for (const key of Array.from(files.keys())) {
         if (key.startsWith(prefix)) {
           files.delete(key);
@@ -146,9 +146,9 @@ describe('localFirst helpers', () => {
       status: 'completed' as const,
       downloadedPages: 3,
       sizeBytes: 4096,
-      coverUri: 'file:///docs/koma-downloads/book-1/cover.img',
+      coverUri: 'file:///docs/sivu-downloads/book-1/cover.img',
       pageUris: {
-        1: 'file:///docs/koma-downloads/book-1/page_0001.img',
+        1: 'file:///docs/sivu-downloads/book-1/page_0001.img',
       },
       bookSnapshot: makeBook(),
       pagesSnapshot: samplePages,
@@ -157,13 +157,13 @@ describe('localFirst helpers', () => {
 
     expect(isBookFullyDownloaded(downloaded)).toBe(true);
     expect(resolvePageImageSource(client, 'book-1', 1, downloaded)).toEqual({
-      uri: 'file:///docs/koma-downloads/book-1/page_0001.img',
+      uri: 'file:///docs/sivu-downloads/book-1/page_0001.img',
     });
     expect(resolvePageThumbnailSource(client, 'book-1', 1, downloaded)).toEqual({
-      uri: 'file:///docs/koma-downloads/book-1/page_0001.img',
+      uri: 'file:///docs/sivu-downloads/book-1/page_0001.img',
     });
     expect(resolveBookCoverSource(client, 'book-1', downloaded)).toEqual({
-      uri: 'file:///docs/koma-downloads/book-1/cover.img',
+      uri: 'file:///docs/sivu-downloads/book-1/cover.img',
     });
 
     // Falls back to Komga server for non-downloaded page
@@ -172,7 +172,7 @@ describe('localFirst helpers', () => {
     );
     // Works with null client when fully offline
     expect(resolvePageImageSource(null, 'book-1', 1, downloaded)?.uri).toBe(
-      'file:///docs/koma-downloads/book-1/page_0001.img'
+      'file:///docs/sivu-downloads/book-1/page_0001.img'
     );
     expect(resolvePageImageSource(null, 'book-1', 2, downloaded)).toBeNull();
   });
@@ -202,7 +202,7 @@ describe('DownloadManager', () => {
     expect(rec?.status).toBe('completed');
     expect(rec?.downloadedPages).toBe(3);
     expect(rec?.seriesReadingDirection).toBe('RIGHT_TO_LEFT');
-    expect(rec?.coverUri).toBe('file:///docs/koma-downloads/book-1/cover.img');
+    expect(rec?.coverUri).toBe('file:///docs/sivu-downloads/book-1/cover.img');
     expect(Object.keys(rec?.pageUris ?? {})).toHaveLength(3);
     // 1 cover (1024) + 3 pages (3 * 1024) = 4096 bytes
     expect(rec?.sizeBytes).toBe(4096);
@@ -217,8 +217,8 @@ describe('DownloadManager', () => {
     const manager = new DownloadManager({ fs, storage, getClient: () => client });
 
     // Pre-populate cover and page 1 on disk
-    fs.files.set('file:///docs/koma-downloads/book-1/cover.img', 500);
-    fs.files.set('file:///docs/koma-downloads/book-1/page_0001.img', 1000);
+    fs.files.set('file:///docs/sivu-downloads/book-1/cover.img', 500);
+    fs.files.set('file:///docs/sivu-downloads/book-1/page_0001.img', 1000);
 
     await manager.enqueueBook(makeBook());
     await waitForStatus(manager, 'book-1', 'completed');

@@ -16,7 +16,7 @@ export interface DownloadFsAdapter {
   deleteBookDir(bookId: string): Promise<void>;
 }
 
-const DOWNLOADS_DIR_NAME = 'koma-downloads';
+const DOWNLOADS_DIR_NAME = 'sivu-downloads';
 
 function sanitizeSegment(segment: string): string {
   return segment.replace(/[^a-zA-Z0-9._-]/g, '_');

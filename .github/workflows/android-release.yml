@@ -104,15 +104,15 @@ jobs:
               exit 1
             fi
 
-            APK_FILENAME="Koma-${TAG}.apk"
-            APK_NAME="Koma-${TAG}"
+            APK_FILENAME="sivu-${TAG}.apk"
+            APK_NAME="sivu-${TAG}"
           else
             if [ "$HAS_RELEASE_SIGNING" != "true" ]; then
               echo "::warning::Release-keystore-salaisuuksia puuttuu (${MISSING_SECRETS[*]}). Manuaalinen testi-APK allekirjoitetaan debug-avaimella."
             fi
 
-            APK_FILENAME="Koma-${APP_VERSION}-${SHORT_SHA}.apk"
-            APK_NAME="Koma-${APP_VERSION}-${SHORT_SHA}"
+            APK_FILENAME="sivu-${APP_VERSION}-${SHORT_SHA}.apk"
+            APK_NAME="sivu-${APP_VERSION}-${SHORT_SHA}"
           fi
 
           {
@@ -161,7 +161,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="${RUNNER_TEMP}/koma-release.keystore"
+          KEYSTORE_PATH="${RUNNER_TEMP}/sivu-release.keystore"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
 
@@ -181,10 +181,10 @@ jobs:
         env:
           ARCHITECTURES: ${{ steps.meta.outputs.architectures }}
           HAS_RELEASE_SIGNING: ${{ steps.meta.outputs.has_release_signing }}
-          KOMA_UPLOAD_STORE_FILE: ${{ steps.meta.outputs.has_release_signing == 'true' && format('{0}/koma-release.keystore', runner.temp) || '' }}
-          KOMA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KOMA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KOMA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIVU_UPLOAD_STORE_FILE: ${{ steps.meta.outputs.has_release_signing == 'true' && format('{0}/sivu-release.keystore', runner.temp) || '' }}
+          SIVU_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIVU_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIVU_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -247,7 +247,7 @@ jobs:
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             CREATE_ARGS=(
-              --title "Koma ${TAG}"
+              --title "sivu ${TAG}"
               --generate-notes
             )
             if [[ "$TAG" == *-* ]]; then
@@ -271,4 +271,4 @@ jobs:
       - name: Remove temporary keystore
         if: always()
         shell: bash
-        run: rm -f "${RUNNER_TEMP}/koma-release.keystore"
+        run: rm -f "${RUNNER_TEMP}/sivu-release.keystore"

@@ -1,4 +1,4 @@
-// Jest setup for Koma unit tests
+// Jest setup for sivu unit tests
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
@@ -41,7 +41,7 @@ jest.mock('expo-file-system', () => {
     uri: string;
     exists = false;
     size = 0;
-    contentUri = 'content://com.vekkis.koma.provider/mock-cache/koma-update.apk';
+    contentUri = 'content://com.vekkis.sivu.provider/mock-cache/sivu-update.apk';
     constructor(...parts: Array<string | { uri: string }>) {
       this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
     }

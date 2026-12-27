@@ -112,7 +112,7 @@ export default function HomeScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, safeHorizontal]}>
-        <Text style={styles.heading}>Koma</Text>
+        <Text style={styles.heading}>sivu</Text>
         <SyncStatusBadge onPress={() => void progressSyncManager.flushAllPending()} />
       </View>
 

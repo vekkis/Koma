@@ -44,13 +44,13 @@ describe('checkForAppUpdate', () => {
         tag_name: 'v2.0.0-draft',
         name: 'Draft',
         body: 'Draft notes',
-        html_url: 'https://github.com/vekkis/Koma/releases/tag/v2.0.0-draft',
+        html_url: 'https://github.com/vekkis/sivu/releases/tag/v2.0.0-draft',
         draft: true,
         prerelease: true,
         published_at: '2026-12-27T01:00:00Z',
         assets: [
           {
-            name: 'Koma-beta.apk',
+            name: 'sivu-beta.apk',
             browser_download_url: 'https://example.com/draft.apk',
             size: 100,
           },
@@ -60,7 +60,7 @@ describe('checkForAppUpdate', () => {
         tag_name: 'v1.0.6-beta',
         name: 'No APK yet',
         body: '',
-        html_url: 'https://github.com/vekkis/Koma/releases/tag/v1.0.6-beta',
+        html_url: 'https://github.com/vekkis/sivu/releases/tag/v1.0.6-beta',
         draft: false,
         prerelease: true,
         published_at: '2026-12-27T00:50:00Z',
@@ -68,15 +68,15 @@ describe('checkForAppUpdate', () => {
       },
       {
         tag_name: 'v1.0.4-beta',
-        name: 'Koma v1.0.4-beta',
+        name: 'sivu v1.0.4-beta',
         body: 'Older release',
-        html_url: 'https://github.com/vekkis/Koma/releases/tag/v1.0.4-beta',
+        html_url: 'https://github.com/vekkis/sivu/releases/tag/v1.0.4-beta',
         draft: false,
         prerelease: true,
         published_at: '2026-12-26T20:00:00Z',
         assets: [
           {
-            name: 'Koma-beta.apk',
+            name: 'sivu-beta.apk',
             browser_download_url: 'https://example.com/104.apk',
             size: 50000000,
           },
@@ -84,9 +84,9 @@ describe('checkForAppUpdate', () => {
       },
       {
         tag_name: 'v1.0.5-beta',
-        name: 'Koma v1.0.5-beta',
+        name: 'sivu v1.0.5-beta',
         body: 'New features',
-        html_url: 'https://github.com/vekkis/Koma/releases/tag/v1.0.5-beta',
+        html_url: 'https://github.com/vekkis/sivu/releases/tag/v1.0.5-beta',
         draft: false,
         prerelease: true,
         published_at: '2026-12-27T00:00:00Z',
@@ -97,7 +97,7 @@ describe('checkForAppUpdate', () => {
             size: 100,
           },
           {
-            name: 'Koma-beta.apk',
+            name: 'sivu-beta.apk',
             browser_download_url: 'https://example.com/105.apk',
             size: 51234567,
           },
@@ -182,16 +182,16 @@ describe('useUpdateStore', () => {
       json: async () => [
         {
           tag_name: 'v1.0.5-beta',
-          name: 'Koma v1.0.5-beta',
+          name: 'sivu v1.0.5-beta',
           body: 'Update!',
-          html_url: 'https://github.com/vekkis/Koma/releases/tag/v1.0.5-beta',
+          html_url: 'https://github.com/vekkis/sivu/releases/tag/v1.0.5-beta',
           draft: false,
           prerelease: true,
           published_at: '2026-12-27T01:00:00Z',
           assets: [
             {
-              name: 'Koma-beta.apk',
-              browser_download_url: 'https://example.com/Koma-beta.apk',
+              name: 'sivu-beta.apk',
+              browser_download_url: 'https://example.com/sivu-beta.apk',
               size: 12345,
             },
           ],
@@ -214,16 +214,16 @@ describe('useUpdateStore', () => {
       json: async () => [
         {
           tag_name: 'v1.0.4-beta',
-          name: 'Koma v1.0.4-beta',
+          name: 'sivu v1.0.4-beta',
           body: '',
-          html_url: 'https://github.com/vekkis/Koma/releases/tag/v1.0.4-beta',
+          html_url: 'https://github.com/vekkis/sivu/releases/tag/v1.0.4-beta',
           draft: false,
           prerelease: true,
           published_at: '2026-12-27T01:00:00Z',
           assets: [
             {
-              name: 'Koma-beta.apk',
-              browser_download_url: 'https://example.com/Koma-beta.apk',
+              name: 'sivu-beta.apk',
+              browser_download_url: 'https://example.com/sivu-beta.apk',
               size: 12345,
             },
           ],

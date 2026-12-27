@@ -23,17 +23,17 @@ const SAMPLE_BUILD_GRADLE = `android {
 }`;
 
 describe('withAndroidReleaseSigning', () => {
-  it('injects signingConfigs.release reading KOMA_UPLOAD_* properties and env vars', () => {
+  it('injects signingConfigs.release reading SIVU_UPLOAD_* properties and env vars', () => {
     const result = applyAndroidReleaseSigning(SAMPLE_BUILD_GRADLE);
 
     expect(result).toContain('signingConfigs {');
     expect(result).toContain('release {');
-    expect(result).toContain('KOMA_UPLOAD_STORE_FILE');
-    expect(result).toContain('KOMA_UPLOAD_STORE_PASSWORD');
-    expect(result).toContain('KOMA_UPLOAD_KEY_ALIAS');
-    expect(result).toContain('KOMA_UPLOAD_KEY_PASSWORD');
-    expect(result).toContain("findProperty('KOMA_UPLOAD_STORE_FILE')");
-    expect(result).toContain("System.getenv('KOMA_UPLOAD_STORE_FILE')");
+    expect(result).toContain('SIVU_UPLOAD_STORE_FILE');
+    expect(result).toContain('SIVU_UPLOAD_STORE_PASSWORD');
+    expect(result).toContain('SIVU_UPLOAD_KEY_ALIAS');
+    expect(result).toContain('SIVU_UPLOAD_KEY_PASSWORD');
+    expect(result).toContain("findProperty('SIVU_UPLOAD_STORE_FILE')");
+    expect(result).toContain("System.getenv('SIVU_UPLOAD_STORE_FILE')");
   });
 
   it('keeps buildTypes.debug using signingConfigs.debug', () => {
@@ -55,7 +55,7 @@ describe('withAndroidReleaseSigning', () => {
 
     expect(releaseBlockMatch).not.toBeNull();
     expect(releaseBlockMatch![1]).toContain('? signingConfigs.release : signingConfigs.debug');
-    expect(releaseBlockMatch![1]).toContain('KOMA_UPLOAD_STORE_FILE');
+    expect(releaseBlockMatch![1]).toContain('SIVU_UPLOAD_STORE_FILE');
   });
 
   it('is idempotent when applied twice', () => {

@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 
 import { encodeBase64 } from './base64';
 
-const STORAGE_KEY = 'koma_auth_credentials_v1';
+const STORAGE_KEY = 'sivu_auth_credentials_v1';
 
 export type AuthCredentials =
   | {

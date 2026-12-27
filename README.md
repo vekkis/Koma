@@ -1,6 +1,6 @@
-# Koma — Komga Comic & Manga Reader
+# sivu — Komga Comic & Manga Reader
 
-**Koma** is a React Native / Expo mobile and tablet reader for [Komga](https://komga.org/) comic and manga servers.
+**sivu** is a React Native / Expo mobile and tablet reader for [Komga](https://komga.org/) comic and manga servers.
 
 ## Features
 
@@ -34,4 +34,4 @@ npm test -- --watchAll=false
 
 ## Creating a Komga API Key
 
-Open the Komga web UI → **Account Settings** → **API Keys** → **Generate new API key**, then paste the key into Koma's login screen.
+Open the Komga web UI → **Account Settings** → **API Keys** → **Generate new API key**, then paste the key into sivu's login screen.

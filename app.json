@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Koma",
-    "slug": "koma",
-    "scheme": "koma",
+    "name": "sivu",
+    "slug": "sivu",
+    "scheme": "sivu",
     "version": "1.0.5",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -17,7 +17,7 @@
       }
     },
     "android": {
-      "package": "com.vekkis.koma",
+      "package": "com.vekkis.sivu",
       "versionCode": 5,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
