@@ -1,9 +1,13 @@
 import type { PageDto } from '@/api/types';
 import {
   canUseDoubleSpreadFlip,
+  computeCurlMaskDimensions,
   computeDragProgress,
+  computeFingerCurlTransform,
   computeSinglePageTurnGeometry,
   computeSpreadFlipGeometry,
+  constrainCurlFinger,
+  mapEffectiveCurlX,
   resolveDragTarget,
   shouldCommitPageTurn,
 } from '@/reader/pageTurnMath';
@@ -213,5 +217,190 @@ describe('canUseDoubleSpreadFlip', () => {
     expect(canUseDoubleSpreadFlip(spreads[2], spreads[3], true)).toBe(true);
     expect(canUseDoubleSpreadFlip(spreads[1], spreads[3], false)).toBe(false);
     expect(canUseDoubleSpreadFlip(spreads[1], null, true)).toBe(false);
+  });
+});
+
+describe('constrainCurlFinger', () => {
+  test('returns flat when dragged back past the outer edge', () => {
+    expect(
+      constrainCurlFinger({
+        fx: 1020,
+        fy: 350,
+        side: 'right',
+        anchorY: 350,
+        width: 1000,
+        height: 700,
+        isDoubleFlip: true,
+        hasTarget: true,
+      })
+    ).toEqual({ flat: true, x: 1000, y: 350 });
+
+    expect(
+      constrainCurlFinger({
+        fx: -40,
+        fy: 350,
+        side: 'left',
+        anchorY: 350,
+        width: 1000,
+        height: 700,
+        isDoubleFlip: true,
+        hasTarget: true,
+      })
+    ).toEqual({ flat: true, x: 0, y: 350 });
+  });
+
+  test('vertical drag never pulls x inward', () => {
+    const mid = constrainCurlFinger({
+      fx: 820,
+      fy: 350,
+      side: 'right',
+      anchorY: 350,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: true,
+    });
+    const wayUp = constrainCurlFinger({
+      fx: 820,
+      fy: 10,
+      side: 'right',
+      anchorY: 350,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: true,
+    });
+    const wayDown = constrainCurlFinger({
+      fx: 820,
+      fy: 690,
+      side: 'right',
+      anchorY: 350,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: true,
+    });
+
+    expect(mid.flat).toBe(false);
+    expect(wayUp.x).toBe(mid.x);
+    expect(wayDown.x).toBe(mid.x);
+    expect(wayUp.y).toBeLessThan(mid.y);
+    expect(wayDown.y).toBeGreaterThan(mid.y);
+  });
+
+  test('boundary peek caps pull to <= 14% of page width', () => {
+    const res = constrainCurlFinger({
+      fx: 200,
+      fy: 350,
+      side: 'right',
+      anchorY: 350,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: false,
+    });
+    expect(res.flat).toBe(false);
+    expect(1000 - res.x).toBeLessThanOrEqual(500 * 0.14 + 0.001);
+  });
+
+  test('corner bias peels top and bottom grabs in opposite directions', () => {
+    const topGrab = constrainCurlFinger({
+      fx: 700,
+      fy: 80,
+      side: 'right',
+      anchorY: 80,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: true,
+    });
+    const botGrab = constrainCurlFinger({
+      fx: 700,
+      fy: 620,
+      side: 'right',
+      anchorY: 620,
+      width: 1000,
+      height: 700,
+      isDoubleFlip: true,
+      hasTarget: true,
+    });
+
+    // Top grab bends downward slightly; bottom grab bends upward slightly
+    expect(topGrab.y - 80).toBeGreaterThan(0);
+    expect(botGrab.y - 620).toBeLessThan(0);
+  });
+});
+
+describe('computeFingerCurlTransform', () => {
+  test('pure horizontal midpoint pull produces flat 0 deg crease at midpoint', () => {
+    const diag = computeCurlMaskDimensions(1000, 700);
+    const t = computeFingerCurlTransform({
+      fx: 500,
+      fy: 350,
+      anchorX: 1000,
+      anchorY: 350,
+      side: 'right',
+      width: 1000,
+      height: 700,
+      diag,
+      isDoubleFlip: true,
+    });
+    expect(t.flat).toBe(false);
+    expect(t.foldXAtMidY).toBeCloseTo(750);
+    expect(t.tiltDeg).toBeCloseTo(0);
+    expect(t.progress).toBeCloseTo(0.5);
+    expect(t.shadowStrength).toBeGreaterThan(0);
+  });
+
+  test('diagonal pull tilts crease symmetrically for right and left sides', () => {
+    const diag = computeCurlMaskDimensions(1000, 700);
+    const rightUp = computeFingerCurlTransform({
+      fx: 600,
+      fy: 280,
+      anchorX: 1000,
+      anchorY: 350,
+      side: 'right',
+      width: 1000,
+      height: 700,
+      diag,
+      isDoubleFlip: true,
+    });
+    const rightDown = computeFingerCurlTransform({
+      fx: 600,
+      fy: 420,
+      anchorX: 1000,
+      anchorY: 350,
+      side: 'right',
+      width: 1000,
+      height: 700,
+      diag,
+      isDoubleFlip: true,
+    });
+    expect(rightUp.tiltDeg).toBeCloseTo(-rightDown.tiltDeg);
+    expect(Math.abs(rightUp.tiltDeg)).toBeGreaterThan(5);
+    expect(Math.abs(rightUp.tiltDeg)).toBeLessThan(25);
+  });
+
+  test('completed double-page curl lands cleanly at spine with 0 deg tilt', () => {
+    const diag = computeCurlMaskDimensions(1000, 700);
+    const done = computeFingerCurlTransform({
+      fx: 0,
+      fy: 350,
+      anchorX: 1000,
+      anchorY: 350,
+      side: 'right',
+      width: 1000,
+      height: 700,
+      diag,
+      isDoubleFlip: true,
+    });
+    expect(done.foldXAtMidY).toBeCloseTo(500);
+    expect(done.tiltDeg).toBeCloseTo(0);
+    expect(done.progress).toBeCloseTo(1);
+  });
+
+  test('mapEffectiveCurlX blends near-edge raw X with interior drag-relative X', () => {
+    expect(mapEffectiveCurlX(900, 998, 1000, 500)).toBeCloseTo(900, 0);
+    expect(mapEffectiveCurlX(400, 500, 1000, 500)).toBeCloseTo(900);
   });
 });

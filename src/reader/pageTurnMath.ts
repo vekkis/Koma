@@ -230,3 +230,205 @@ export function canUseDoubleSpreadFlip(
     targetSpread.displayPages.length === 2 || targetSpread.isWide;
   return currentCanSplit && targetCanSplit;
 }
+
+export interface ConstrainedCurlFinger {
+  flat: boolean;
+  x: number;
+  y: number;
+}
+
+export interface FingerCurlTransformState {
+  flat: boolean;
+  foldXAtMidY: number;
+  tiltDeg: number;
+  tiltRad: number;
+  fxInMask: number;
+  fyInMask: number;
+  progress: number;
+  shadowStrength: number;
+}
+
+function clampWorkletRange(val: number, min: number, max: number): number {
+  'worklet';
+  if (val < min) return min;
+  if (val > max) return max;
+  return val;
+}
+
+/**
+ * Returns a square mask dimension large enough to enclose the viewport at any
+ * diagonal curl tilt angle without clipping any corner.
+ */
+export function computeCurlMaskDimensions(width: number, height: number): number {
+  'worklet';
+  return Math.ceil(Math.hypot(Math.max(1, width), Math.max(1, height))) + 64;
+}
+
+/**
+ * Blends raw pointer X near the outer edge with drag-relative X deeper inside
+ * the page so grabbing anywhere on the book starts curling smoothly.
+ */
+export function mapEffectiveCurlX(
+  pointerX: number,
+  startX: number,
+  outerX: number,
+  pageWidth: number
+): number {
+  'worklet';
+  const edgeDist = Math.abs(startX - outerX);
+  const nearEdgeBlend = clamp01(edgeDist / Math.max(1, pageWidth * 0.35));
+  const relativeX = outerX + (pointerX - startX);
+  return pointerX * (1 - nearEdgeBlend) + relativeX * nearEdgeBlend;
+}
+
+/**
+ * Constrains fingertip position so vertical drags never pull X inward or roll
+ * the whole page, while preserving natural corner-peel bend and spine limits.
+ */
+export function constrainCurlFinger(params: {
+  fx: number;
+  fy: number;
+  side: TurnSide;
+  anchorY: number;
+  width: number;
+  height: number;
+  isDoubleFlip: boolean;
+  hasTarget: boolean;
+}): ConstrainedCurlFinger {
+  'worklet';
+  const { fx, fy, side, anchorY, width, height, isDoubleFlip, hasTarget } = params;
+  const pageW = isDoubleFlip ? width * 0.5 : width;
+  const spineX = isDoubleFlip ? pageW : side === 'right' ? 0 : pageW;
+  const outerX = side === 'right' ? width : 0;
+  const maxTravel = isDoubleFlip ? width : width * 2;
+
+  const rawInward = side === 'right' ? outerX - fx : fx - outerX;
+  if (rawInward <= 1.5 || width <= 0 || height <= 0) {
+    return { flat: true, x: outerX, y: anchorY };
+  }
+
+  if (!hasTarget) {
+    const maxPeek = pageW * 0.14;
+    const clampedInward = Math.min(maxPeek, rawInward);
+    const x = side === 'right' ? outerX - clampedInward : outerX + clampedInward;
+    const maxDy = Math.min(height * 0.16, clampedInward * 0.3);
+    const dy = clampWorkletRange((fy - anchorY) * 0.35, -maxDy, maxDy);
+    return { flat: false, x, y: clampWorkletRange(anchorY + dy, 0, height) };
+  }
+
+  // Strictly clamp horizontal inward travel; vertical motion never modifies x.
+  const inward = Math.min(maxTravel, rawInward);
+  const x = side === 'right' ? outerX - inward : outerX + inward;
+
+  // Soften vertical drag and add subtle corner-peel bias from initial grab height.
+  const midY = height * 0.5;
+  const normFromCenter = clampWorkletRange(
+    (anchorY - midY) / Math.max(1, midY),
+    -1,
+    1
+  );
+  const cornerBias =
+    -normFromCenter *
+    Math.min(
+      height * 0.14,
+      inward * 0.22,
+      Math.max(0, (maxTravel - inward) * 0.32)
+    );
+  const softenedDy = (fy - anchorY) * 0.35 + cornerBias;
+
+  const maxDy = Math.min(
+    height * 0.22,
+    inward * 0.3,
+    Math.max(0, (maxTravel - inward) * 0.42)
+  );
+
+  // Enforce spine radius by clamping ONLY y (never pulling x inward).
+  const maxR = Math.abs(outerX - spineX);
+  const dxS = x - spineX;
+  const maxYFromSpine = Math.sqrt(Math.max(0, maxR * maxR - dxS * dxS));
+  const limitY = Math.min(maxDy, maxYFromSpine);
+
+  const y = clampWorkletRange(
+    anchorY + clampWorkletRange(softenedDy, -limitY, limitY),
+    0,
+    height
+  );
+
+  return { flat: false, x, y };
+}
+
+/**
+ * Computes the perpendicular-bisector crease line and back-flap placement for
+ * a real-time finger-tracking curved page turn.
+ */
+export function computeFingerCurlTransform(params: {
+  fx: number;
+  fy: number;
+  anchorX: number;
+  anchorY: number;
+  side: TurnSide;
+  width: number;
+  height: number;
+  diag: number;
+  isDoubleFlip: boolean;
+}): FingerCurlTransformState {
+  'worklet';
+  const { fx, fy, anchorX, anchorY, side, width, height, diag, isDoubleFlip } =
+    params;
+
+  const mx = (anchorX + fx) * 0.5;
+  const my = (anchorY + fy) * 0.5;
+  const dx = fx - anchorX;
+  const dy = fy - anchorY;
+  const len = Math.hypot(dx, dy);
+
+  const edgeX = side === 'right' ? diag : 0;
+
+  if (len < 1.5 || width <= 0 || height <= 0) {
+    return {
+      flat: true,
+      foldXAtMidY: anchorX,
+      tiltDeg: 0,
+      tiltRad: 0,
+      fxInMask: edgeX,
+      fyInMask: diag * 0.5,
+      progress: 0,
+      shadowStrength: 0,
+    };
+  }
+
+  const ux = dx / len;
+  const uy = dy / len;
+
+  const tiltRad = side === 'right' ? Math.atan2(-uy, -ux) : Math.atan2(uy, ux);
+  const tiltDeg = (tiltRad * 180) / Math.PI;
+
+  const uxSafe =
+    Math.abs(ux) < 0.05 ? (side === 'right' ? -0.05 : 0.05) : ux;
+  const foldXAtMidY = mx - ((height * 0.5 - my) * uy) / uxSafe;
+
+  // Map fingertip F into the rotated outer crease-mask local coordinate frame.
+  const relX = fx - foldXAtMidY;
+  const relY = fy - height * 0.5;
+  const cosN = Math.cos(-tiltRad);
+  const sinN = Math.sin(-tiltRad);
+  const fxInMask = edgeX + relX * cosN - relY * sinN;
+  const fyInMask = diag * 0.5 + relX * sinN + relY * cosN;
+
+  const maxTravel = isDoubleFlip ? width : width * 2;
+  const progress = clamp01(len / Math.max(1, maxTravel));
+  const bendEnv = Math.sin(Math.min(1, progress * 1.15) * Math.PI);
+  const ramp = progress < 0.02 ? progress / 0.02 : 1;
+  const shadowStrength = Math.max(0.15, bendEnv) * ramp;
+
+  return {
+    flat: false,
+    foldXAtMidY,
+    tiltDeg,
+    tiltRad,
+    fxInMask,
+    fyInMask,
+    progress,
+    shadowStrength,
+  };
+}

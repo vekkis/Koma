@@ -507,6 +507,72 @@ describe('BookPageTurnReader', () => {
 
     mounted.unmount();
   });
+
+  test('panGesture ignores pure vertical drag, cancels past edge, and commits horizontal drag', () => {
+    const pages = makePages(6);
+    const spreads = buildSpreads(pages, {
+      mode: 'double',
+      separateCover: true,
+      direction: 'LTR',
+    });
+    const onSpreadChange = jest.fn();
+    const ref: { current: PagedReaderHandle | null } = { current: null };
+
+    const mounted = mount(
+      (props, r) =>
+        (BookPageTurnReader as unknown as (p: typeof props, r: unknown) => React.ReactNode)(
+          props,
+          r
+        ),
+      {
+        client: null,
+        bookId: 'b3',
+        spreads,
+        initialPage: 2,
+        direction: 'LTR' as const,
+        width: 1000,
+        height: 700,
+        fitMode: 'contain' as const,
+        isDarkTheme: true,
+        backgroundColor: '#000000',
+        isDoubleLayout: true,
+        animationMode: 'book' as const,
+        onSpreadChange,
+        onTap: jest.fn(),
+      },
+      ref
+    );
+
+    const getPan = () =>
+      mockCapturedPanConfigs[mockCapturedPanConfigs.length - 1] as {
+        onUpdate: (e: {
+          x: number;
+          y: number;
+          translationX: number;
+          translationY: number;
+        }) => void;
+        onDeactivate: (e: { velocityX: number }) => void;
+      };
+
+    // 1. Pure vertical drag does NOT activate turn or change spread
+    getPan().onUpdate({ x: 800, y: 450, translationX: 2, translationY: 90 });
+    getPan().onDeactivate({ velocityX: 0 });
+    expect(onSpreadChange).not.toHaveBeenCalled();
+
+    // 2. Drag leftward then back past outer right edge cancels cleanly without committing
+    getPan().onUpdate({ x: 960, y: 350, translationX: -30, translationY: 0 });
+    getPan().onUpdate({ x: 1040, y: 350, translationX: 50, translationY: 0 });
+    getPan().onDeactivate({ velocityX: 0 });
+    expect(onSpreadChange).not.toHaveBeenCalled();
+
+    // 3. Drag leftward past 30% commits and advances to next spread (spreads[2])
+    getPan().onUpdate({ x: 900, y: 500, translationX: -80, translationY: 0 });
+    getPan().onUpdate({ x: 520, y: 460, translationX: -460, translationY: -40 });
+    getPan().onDeactivate({ velocityX: -600 });
+    expect(onSpreadChange).toHaveBeenCalledWith(spreads[2], 2);
+
+    mounted.unmount();
+  });
 });
 
 describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {
