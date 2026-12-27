@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getTabBarMetrics } from '@/theme/safeArea';
 
 interface NavItem {
   name: string;
@@ -86,7 +87,7 @@ function TabletNavRail() {
           width: 92 + insets.left,
           paddingLeft: insets.left,
           paddingTop: insets.top + 16,
-          paddingBottom: Math.max(16, insets.bottom + 8),
+          paddingBottom: getBottomInsetPadding(insets, 16, 8),
         },
       ]}
     >
@@ -126,6 +127,8 @@ function TabletNavRail() {
 
 export default function TabsLayout() {
   const { isTablet } = useResponsiveLayout();
+  const insets = useSafeAreaInsets();
+  const tabBarMetrics = getTabBarMetrics(insets);
 
   const tabsNavigator = (
     <Tabs
@@ -137,9 +140,7 @@ export default function TabsLayout() {
           : {
               backgroundColor: colors.surface,
               borderTopColor: colors.border,
-              height: 62,
-              paddingBottom: 6,
-              paddingTop: 6,
+              ...tabBarMetrics,
             },
         tabBarActiveTintColor: colors.primaryLight,
         tabBarInactiveTintColor: colors.textMuted,

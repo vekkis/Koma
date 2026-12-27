@@ -1,0 +1,274 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Valinnainen julkaisutagi (esim. v1.0.5 tai v1.0.5-beta). Tyhjänä APK tallennetaan 7 pv artifaktiksi ilman GitHub Releasea.'
+        required: false
+        default: ''
+        type: string
+      architectures:
+        description: 'Rakennettavat CPU-arkkitehtuurit'
+        required: false
+        default: 'armeabi-v7a,arm64-v8a'
+        type: choice
+        options:
+          - 'armeabi-v7a,arm64-v8a'
+          - 'arm64-v8a'
+          - 'armeabi-v7a,arm64-v8a,x86,x86_64'
+      skip_tests:
+        description: 'Ohita testit manuaalisessa testibuildissa (tagi-julkaisuissa testit ajetaan aina).'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve build parameters and validate secrets
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+          INPUT_ARCHITECTURES: ${{ inputs.architectures }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APP_VERSION="$(node -p "require('./app.json').expo.version")"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            TAG="$REF_NAME"
+          else
+            TAG="$(printf '%s' "$INPUT_RELEASE_TAG" | tr -d '[:space:]')"
+          fi
+
+          if [ -n "$TAG" ]; then
+            IS_RELEASE="true"
+          else
+            IS_RELEASE="false"
+          fi
+
+          ARCHITECTURES="${INPUT_ARCHITECTURES:-armeabi-v7a,arm64-v8a}"
+
+          MISSING_SECRETS=()
+          [ -z "$ANDROID_KEYSTORE_BASE64" ] && MISSING_SECRETS+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "$ANDROID_KEYSTORE_PASSWORD" ] && MISSING_SECRETS+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "$ANDROID_KEY_ALIAS" ] && MISSING_SECRETS+=("ANDROID_KEY_ALIAS")
+          [ -z "$ANDROID_KEY_PASSWORD" ] && MISSING_SECRETS+=("ANDROID_KEY_PASSWORD")
+
+          if [ "${#MISSING_SECRETS[@]}" -eq 0 ]; then
+            HAS_RELEASE_SIGNING="true"
+          else
+            HAS_RELEASE_SIGNING="false"
+          fi
+
+          if [ "$IS_RELEASE" = "true" ]; then
+            if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Virheellinen julkaisutagi '$TAG'. Käytä muotoa vX.Y.Z tai vX.Y.Z-beta (esim. v1.0.5)."
+              exit 1
+            fi
+
+            TAG_BASE_VERSION="${BASH_REMATCH[1]}"
+            if [ "$TAG_BASE_VERSION" != "$APP_VERSION" ]; then
+              echo "::error::Tagin versio '$TAG_BASE_VERSION' (tagista '$TAG') ei täsmää app.jsonin versioon '$APP_VERSION'. Päivitä app.json ennen julkaisua."
+              exit 1
+            fi
+
+            if [ "$HAS_RELEASE_SIGNING" != "true" ]; then
+              echo "::error::Release-julkaisu vaatii kaikki neljä GitHub Secretiä. Puuttuvat: ${MISSING_SECRETS[*]}"
+              exit 1
+            fi
+
+            APK_FILENAME="Koma-${TAG}.apk"
+            APK_NAME="Koma-${TAG}"
+          else
+            if [ "$HAS_RELEASE_SIGNING" != "true" ]; then
+              echo "::warning::Release-keystore-salaisuuksia puuttuu (${MISSING_SECRETS[*]}). Manuaalinen testi-APK allekirjoitetaan debug-avaimella."
+            fi
+
+            APK_FILENAME="Koma-${APP_VERSION}-${SHORT_SHA}.apk"
+            APK_NAME="Koma-${APP_VERSION}-${SHORT_SHA}"
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "is_release=$IS_RELEASE"
+            echo "app_version=$APP_VERSION"
+            echo "architectures=$ARCHITECTURES"
+            echo "has_release_signing=$HAS_RELEASE_SIGNING"
+            echo "apk_filename=$APK_FILENAME"
+            echo "apk_name=$APK_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "App version: $APP_VERSION"
+          echo "Tag: ${TAG:-<ei julkaisutagia>}"
+          echo "Release mode: $IS_RELEASE"
+          echo "Architectures: $ARCHITECTURES"
+          echo "Release signing: $HAS_RELEASE_SIGNING"
+          echo "APK filename: $APK_FILENAME"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Setup Java (JDK 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        if: github.event_name == 'push' || inputs.skip_tests != true
+        run: npm test -- --watchAll=false
+
+      - name: Decode release keystore
+        if: steps.meta.outputs.has_release_signing == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/koma-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Purettu keystore-tiedosto on tyhjä. Tarkista ANDROID_KEYSTORE_BASE64-salaisuus."
+            exit 1
+          fi
+
+      - name: Generate Android native project (Expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Android release APK
+        working-directory: android
+        env:
+          ARCHITECTURES: ${{ steps.meta.outputs.architectures }}
+          HAS_RELEASE_SIGNING: ${{ steps.meta.outputs.has_release_signing }}
+          KOMA_UPLOAD_STORE_FILE: ${{ steps.meta.outputs.has_release_signing == 'true' && format('{0}/koma-release.keystore', runner.temp) || '' }}
+          KOMA_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KOMA_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KOMA_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew assembleRelease \
+            --no-daemon \
+            -PreactNativeArchitectures="${ARCHITECTURES}" \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=512m"
+
+      - name: Prepare APK and checksum summary
+        env:
+          APK_FILENAME: ${{ steps.meta.outputs.apk_filename }}
+          APP_VERSION: ${{ steps.meta.outputs.app_version }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ARCHITECTURES: ${{ steps.meta.outputs.architectures }}
+          HAS_RELEASE_SIGNING: ${{ steps.meta.outputs.has_release_signing }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_APK="android/app/build/outputs/apk/release/app-release.apk"
+          DEST_APK="${RUNNER_TEMP}/${APK_FILENAME}"
+
+          if [ ! -f "$SOURCE_APK" ]; then
+            echo "::error::Rakennettua APK-tiedostoa ei löytynyt polusta $SOURCE_APK."
+            exit 1
+          fi
+
+          cp "$SOURCE_APK" "$DEST_APK"
+          APK_SIZE="$(du -h "$DEST_APK" | cut -f1)"
+          APK_SHA256="$(sha256sum "$DEST_APK" | awk '{print $1}')"
+
+          {
+            echo "### Android APK valmis"
+            echo ""
+            echo "| Kenttä | Arvo |"
+            echo "| --- | --- |"
+            echo "| Tiedosto | \`${APK_FILENAME}\` |"
+            echo "| Versio | \`${APP_VERSION}\` |"
+            echo "| Tagi | \`${TAG:-manuaalinen testibuild}\` |"
+            echo "| Arkkitehtuurit | \`${ARCHITECTURES}\` |"
+            echo "| Release-allekirjoitus | \`${HAS_RELEASE_SIGNING}\` |"
+            echo "| Koko | ${APK_SIZE} |"
+            echo "| SHA-256 | \`${APK_SHA256}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.is_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_FILENAME: ${{ steps.meta.outputs.apk_filename }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="${RUNNER_TEMP}/${APK_FILENAME}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Julkaisu $TAG on jo olemassa — päivitetään APK-tiedosto."
+            gh release upload "$TAG" "$APK_PATH" --clobber
+          else
+            CREATE_ARGS=(
+              --title "Koma ${TAG}"
+              --generate-notes
+            )
+            if [[ "$TAG" == *-* ]]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+              CREATE_ARGS+=(--target "$TARGET_SHA")
+            fi
+            gh release create "$TAG" "$APK_PATH" "${CREATE_ARGS[@]}"
+          fi
+
+      - name: Upload test APK artifact
+        if: steps.meta.outputs.is_release != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: ${{ runner.temp }}/${{ steps.meta.outputs.apk_filename }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Remove temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/koma-release.keystore"

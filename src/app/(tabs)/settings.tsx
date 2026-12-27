@@ -122,7 +122,8 @@ export default function SettingsScreen() {
     <ScrollView
       style={[styles.container, { paddingTop: insets.top }]}
       contentContainerStyle={{
-        paddingHorizontal: horizontalPadding,
+        paddingLeft: Math.max(horizontalPadding, insets.left),
+        paddingRight: Math.max(horizontalPadding, insets.right),
         paddingBottom: Math.max(32, insets.bottom + 20),
         gap: 18,
       }}
@@ -202,10 +203,27 @@ export default function SettingsScreen() {
         />
 
         <View style={styles.switchRow}>
-          <Text style={styles.label}>Erottele kansisivu aukeamatilassa</Text>
+          <Text style={[styles.label, styles.switchLabel]}>
+            Erottele kansisivu aukeamatilassa
+          </Text>
           <Switch
             value={settings.separateCover}
             onValueChange={(v) => settings.setDefaults({ separateCover: v })}
+            trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
+            thumbColor="#FFFFFF"
+          />
+        </View>
+
+        <View style={styles.switchRow}>
+          <View style={styles.switchLabelWrap}>
+            <Text style={styles.label}>Jatkuva vieritys</Text>
+            <Text style={styles.switchHint}>
+              Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan
+            </Text>
+          </View>
+          <Switch
+            value={settings.continuousScroll}
+            onValueChange={(v) => settings.setContinuousScroll(v)}
             trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
             thumbColor="#FFFFFF"
           />
@@ -564,6 +582,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+  },
+  switchLabel: {
+    flex: 1,
+    flexShrink: 1,
+  },
+  switchLabelWrap: {
+    flex: 1,
+    flexShrink: 1,
+    gap: 2,
+  },
+  switchHint: {
+    color: colors.textMuted,
+    fontSize: 12,
   },
   segmentRow: {
     flexDirection: 'row',

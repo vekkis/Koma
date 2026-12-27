@@ -19,6 +19,11 @@ import {
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import {
+  getAdjustedGridCardWidth,
+  getBottomInsetPadding,
+  getHorizontalSafePadding,
+} from '@/theme/safeArea';
 
 type Segment = 'collections' | 'readlists';
 
@@ -26,8 +31,18 @@ export default function CollectionsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const client = useKomgaClient();
-  const { gridColumns, horizontalPadding, gridGap, cardWidth } =
+  const { isTablet, gridColumns, horizontalPadding, gridGap, cardWidth } =
     useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(
+    isTablet ? { ...insets, left: 0 } : insets,
+    horizontalPadding
+  );
+  const safeCardWidth = getAdjustedGridCardWidth(
+    cardWidth,
+    gridColumns,
+    horizontalPadding,
+    safeHorizontal
+  );
   const [segment, setSegment] = useState<Segment>('collections');
 
   const collectionsQuery = useCollections();
@@ -41,11 +56,11 @@ export default function CollectionsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.header, safeHorizontal]}>
         <Text style={styles.heading}>Kokoelmat</Text>
       </View>
 
-      <View style={[styles.segmentWrap, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.segmentWrap, safeHorizontal]}>
         <View style={styles.segment}>
           <Pressable
             style={[styles.segmentBtn, isCollections && styles.segmentActive]}
@@ -101,9 +116,10 @@ export default function CollectionsScreen() {
             numColumns={gridColumns}
             keyExtractor={(item) => item.id}
             contentContainerStyle={{
-              paddingHorizontal: horizontalPadding,
+              paddingLeft: safeHorizontal.paddingLeft,
+              paddingRight: safeHorizontal.paddingRight,
               paddingTop: 12,
-              paddingBottom: Math.max(24, insets.bottom + 18),
+              paddingBottom: getBottomInsetPadding(insets, 24, 18),
               gap: gridGap,
             }}
             columnWrapperStyle={gridColumns > 1 ? { gap: gridGap } : undefined}
@@ -116,7 +132,7 @@ export default function CollectionsScreen() {
             }
             renderItem={({ item }) => (
               <Pressable
-                style={{ width: cardWidth, gap: 5 }}
+                style={{ width: safeCardWidth, gap: 5 }}
                 onPress={() => router.push(`/collection/${item.id}`)}
               >
                 <AuthenticatedImage
@@ -124,7 +140,7 @@ export default function CollectionsScreen() {
                   fallbackIcon="albums-outline"
                   style={[
                     styles.cardImage,
-                    { width: cardWidth, height: Math.round(cardWidth * 1.4) },
+                    { width: safeCardWidth, height: Math.round(safeCardWidth * 1.4) },
                   ]}
                 />
                 <Text style={styles.cardTitle} numberOfLines={2}>
@@ -150,9 +166,10 @@ export default function CollectionsScreen() {
           numColumns={gridColumns}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
-            paddingHorizontal: horizontalPadding,
+            paddingLeft: safeHorizontal.paddingLeft,
+            paddingRight: safeHorizontal.paddingRight,
             paddingTop: 12,
-            paddingBottom: Math.max(24, insets.bottom + 18),
+            paddingBottom: getBottomInsetPadding(insets, 24, 18),
             gap: gridGap,
           }}
           columnWrapperStyle={gridColumns > 1 ? { gap: gridGap } : undefined}
@@ -165,7 +182,7 @@ export default function CollectionsScreen() {
           }
           renderItem={({ item }) => (
             <Pressable
-              style={{ width: cardWidth, gap: 5 }}
+              style={{ width: safeCardWidth, gap: 5 }}
               onPress={() => router.push(`/readlist/${item.id}`)}
             >
               <AuthenticatedImage
@@ -173,7 +190,7 @@ export default function CollectionsScreen() {
                 fallbackIcon="list-outline"
                 style={[
                   styles.cardImage,
-                  { width: cardWidth, height: Math.round(cardWidth * 1.4) },
+                  { width: safeCardWidth, height: Math.round(safeCardWidth * 1.4) },
                 ]}
               />
               <Text style={styles.cardTitle} numberOfLines={2}>

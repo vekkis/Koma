@@ -18,12 +18,17 @@ import { EmptyState, LoadingView } from '@/components/StateViews';
 import { useGlobalSearch } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isTablet, horizontalPadding } = useResponsiveLayout();
   const cardWidth = isTablet ? 150 : 128;
+  const safeHorizontal = getHorizontalSafePadding(
+    isTablet ? { ...insets, left: 0 } : insets,
+    horizontalPadding
+  );
 
   const [input, setInput] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -51,7 +56,7 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.header, safeHorizontal]}>
         <Text style={styles.heading}>Haku</Text>
         <View style={styles.searchBar}>
           <Ionicons name="search" size={18} color={colors.textMuted} />
@@ -91,12 +96,12 @@ export default function SearchScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.results,
-            { paddingBottom: Math.max(24, insets.bottom + 18) },
+            { paddingBottom: getBottomInsetPadding(insets, 24, 18) },
           ]}
         >
           {seriesList.length > 0 ? (
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { paddingHorizontal: horizontalPadding }]}>
+              <Text style={[styles.sectionTitle, safeHorizontal]}>
                 Sarjat ({seriesList.length})
               </Text>
               <FlatList
@@ -104,7 +109,11 @@ export default function SearchScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={{ paddingHorizontal: horizontalPadding, gap: 12 }}
+                contentContainerStyle={{
+                  paddingLeft: safeHorizontal.paddingLeft,
+                  paddingRight: safeHorizontal.paddingRight,
+                  gap: 12,
+                }}
                 renderItem={({ item }) => (
                   <SeriesCard
                     series={item}
@@ -118,7 +127,7 @@ export default function SearchScreen() {
 
           {bookList.length > 0 ? (
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { paddingHorizontal: horizontalPadding }]}>
+              <Text style={[styles.sectionTitle, safeHorizontal]}>
                 Kirjat ({bookList.length})
               </Text>
               <FlatList
@@ -126,7 +135,11 @@ export default function SearchScreen() {
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyExtractor={(item) => item.id}
-                contentContainerStyle={{ paddingHorizontal: horizontalPadding, gap: 12 }}
+                contentContainerStyle={{
+                  paddingLeft: safeHorizontal.paddingLeft,
+                  paddingRight: safeHorizontal.paddingRight,
+                  gap: 12,
+                }}
                 renderItem={({ item }) => (
                   <BookCard
                     book={item}
@@ -139,7 +152,7 @@ export default function SearchScreen() {
           ) : null}
 
           {collectionList.length > 0 ? (
-            <View style={[styles.section, { paddingHorizontal: horizontalPadding }]}>
+            <View style={[styles.section, safeHorizontal]}>
               <Text style={styles.sectionTitle}>
                 Kokoelmat ({collectionList.length})
               </Text>
@@ -161,7 +174,7 @@ export default function SearchScreen() {
           ) : null}
 
           {readListItems.length > 0 ? (
-            <View style={[styles.section, { paddingHorizontal: horizontalPadding }]}>
+            <View style={[styles.section, safeHorizontal]}>
               <Text style={styles.sectionTitle}>
                 Lukulistat ({readListItems.length})
               </Text>

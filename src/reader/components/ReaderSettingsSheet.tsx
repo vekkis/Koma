@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -7,9 +7,10 @@ import {
   StyleSheet,
   Switch,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import type {
@@ -18,8 +19,15 @@ import type {
   SpreadMode,
 } from '@/store/settingsStore';
 import { colors, type ReaderBackgroundTheme, readerThemes } from '@/theme/colors';
+import {
+  createOrientationInsetCache,
+  type EdgeInsetsLike,
+  getBottomInsetPadding,
+  getHorizontalSafePadding,
+  resolveOrientationInsets,
+} from '@/theme/safeArea';
 
-interface ReaderSettingsSheetProps {
+export interface ReaderSettingsSheetProps {
   visible: boolean;
   seriesId: string;
   prefs: EffectiveReaderPrefs;
@@ -30,6 +38,7 @@ interface ReaderSettingsSheetProps {
       spreadMode: SpreadMode;
       separateCover: boolean;
       fitMode: FitMode;
+      continuousScroll: boolean;
     }>
   ) => void;
   onResetSeries: () => void;
@@ -39,6 +48,7 @@ interface ReaderSettingsSheetProps {
       spreadMode: SpreadMode;
       separateCover: boolean;
       fitMode: FitMode;
+      continuousScroll: boolean;
       backgroundTheme: ReaderBackgroundTheme;
       brightnessDim: number;
       tapZoneLayout: TapZoneLayout;
@@ -82,15 +92,60 @@ function OptionGroup<T extends string>({
 
 const DIM_STEPS = [0, 0.15, 0.3, 0.45, 0.6];
 
-export function ReaderSettingsSheet({
-  visible,
+const MODAL_SUPPORTED_ORIENTATIONS: Array<
+  'portrait' | 'portrait-upside-down' | 'landscape' | 'landscape-left' | 'landscape-right'
+> = [
+  'portrait',
+  'portrait-upside-down',
+  'landscape',
+  'landscape-left',
+  'landscape-right',
+];
+
+interface ReaderSettingsSheetContentProps {
+  prefs: EffectiveReaderPrefs;
+  fallbackInsets: EdgeInsetsLike;
+  onClose: () => void;
+  onUpdateSeries: ReaderSettingsSheetProps['onUpdateSeries'];
+  onResetSeries: () => void;
+  onUpdateGlobal: ReaderSettingsSheetProps['onUpdateGlobal'];
+}
+
+export function ReaderSettingsSheetContent({
   prefs,
+  fallbackInsets,
   onClose,
   onUpdateSeries,
   onResetSeries,
   onUpdateGlobal,
-}: ReaderSettingsSheetProps) {
-  const insets = useSafeAreaInsets();
+}: ReaderSettingsSheetContentProps) {
+  const rawInnerInsets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+  const innerCacheRef = useRef(createOrientationInsetCache());
+  const resolvedInner = resolveOrientationInsets(
+    rawInnerInsets,
+    isLandscape,
+    innerCacheRef.current
+  );
+  const innerInsets: EdgeInsetsLike =
+    resolvedInner.bottom === 0 &&
+    resolvedInner.left === 0 &&
+    resolvedInner.right === 0 &&
+    (fallbackInsets.bottom > 0 ||
+      fallbackInsets.left > 0 ||
+      fallbackInsets.right > 0)
+      ? {
+          top: Math.max(resolvedInner.top, fallbackInsets.top),
+          right: fallbackInsets.right,
+          bottom: fallbackInsets.bottom,
+          left: fallbackInsets.left,
+        }
+      : resolvedInner;
+
+  const horizontalSafe = getHorizontalSafePadding(innerInsets, 18);
+  const bottomPadding = getBottomInsetPadding(innerInsets, 20, 12);
+
   const [scope, setScope] = useState<'series' | 'global'>('series');
 
   const updateDirectional = (
@@ -108,19 +163,39 @@ export function ReaderSettingsSheet({
     }
   };
 
+  const updateContinuousScroll = (val: boolean) => {
+    if (scope === 'series') {
+      onUpdateSeries({ continuousScroll: val });
+    } else {
+      onUpdateGlobal({ continuousScroll: val });
+    }
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
+      <View
+        style={[
+          styles.sheet,
+          {
+            paddingBottom: bottomPadding,
+            paddingLeft: innerInsets.left,
+            paddingRight: innerInsets.right,
+          },
+        ]}
+      >
         <View style={styles.handle} />
-        <View style={styles.header}>
+        <View style={[styles.header, horizontalSafe]}>
           <Text style={styles.headerTitle}>Lukijan asetukset</Text>
           <Pressable onPress={onClose} hitSlop={10}>
             <Ionicons name="close" size={24} color={colors.textSecondary} />
           </Pressable>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.content, horizontalSafe]}
+        >
           <OptionGroup
             title="Kohdistus (lukusuunta ja asettelu)"
             value={scope}
@@ -141,6 +216,21 @@ export function ReaderSettingsSheet({
               { value: 'WEBTOON', label: 'Webtoon' },
             ]}
           />
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchLabelWrap}>
+              <Text style={styles.groupTitle}>Jatkuva vieritys</Text>
+              <Text style={styles.switchHint}>
+                Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan
+              </Text>
+            </View>
+            <Switch
+              value={prefs.continuousScroll}
+              onValueChange={updateContinuousScroll}
+              trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
 
           {prefs.direction !== 'WEBTOON' ? (
             <>
@@ -250,6 +340,61 @@ export function ReaderSettingsSheet({
           ) : null}
         </ScrollView>
       </View>
+    </>
+  );
+}
+
+export function ReaderSettingsSheet({
+  visible,
+  prefs,
+  onClose,
+  onUpdateSeries,
+  onResetSeries,
+  onUpdateGlobal,
+}: ReaderSettingsSheetProps) {
+  const parentInsets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+  const parentCacheRef = useRef(createOrientationInsetCache());
+  const effectiveParentInsets = resolveOrientationInsets(
+    parentInsets,
+    isLandscape,
+    parentCacheRef.current
+  );
+
+  const initialMetrics = useMemo(
+    () => ({
+      frame: {
+        x: 0,
+        y: 0,
+        width: Math.max(1, width),
+        height: Math.max(1, height),
+      },
+      insets: effectiveParentInsets,
+    }),
+    [width, height, effectiveParentInsets]
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
+      onRequestClose={onClose}
+    >
+      <SafeAreaProvider initialMetrics={initialMetrics}>
+        <ReaderSettingsSheetContent
+          prefs={prefs}
+          fallbackInsets={effectiveParentInsets}
+          onClose={onClose}
+          onUpdateSeries={onUpdateSeries}
+          onResetSeries={onResetSeries}
+          onUpdateGlobal={onUpdateGlobal}
+        />
+      </SafeAreaProvider>
     </Modal>
   );
 }

@@ -14,6 +14,7 @@ export interface SeriesReaderPrefs {
   spreadMode?: SpreadMode;
   separateCover?: boolean;
   fitMode?: FitMode;
+  continuousScroll?: boolean;
   autoDownloadNextCount?: number;
 }
 
@@ -22,6 +23,7 @@ export interface SettingsState {
   spreadMode: SpreadMode;
   separateCover: boolean;
   fitMode: FitMode;
+  continuousScroll: boolean;
   backgroundTheme: ReaderBackgroundTheme;
   brightnessDim: number;
   tapZoneLayout: TapZoneLayout;
@@ -32,6 +34,7 @@ export interface SettingsState {
   seriesOverrides: Record<string, SeriesReaderPrefs>;
 
   setDefaults: (partial: Partial<Omit<SettingsState, 'seriesOverrides'>>) => void;
+  setContinuousScroll: (continuousScroll: boolean) => void;
   setSeriesOverride: (seriesId: string, override: Partial<SeriesReaderPrefs>) => void;
   clearSeriesOverride: (seriesId: string) => void;
 }
@@ -57,6 +60,7 @@ export interface EffectiveReaderPrefs {
   spreadMode: SpreadMode;
   separateCover: boolean;
   fitMode: FitMode;
+  continuousScroll: boolean;
   backgroundTheme: ReaderBackgroundTheme;
   brightnessDim: number;
   tapZoneLayout: TapZoneLayout;
@@ -70,6 +74,7 @@ export function resolveEffectiveReaderPrefs(
     | 'spreadMode'
     | 'separateCover'
     | 'fitMode'
+    | 'continuousScroll'
     | 'backgroundTheme'
     | 'brightnessDim'
     | 'tapZoneLayout'
@@ -86,6 +91,7 @@ export function resolveEffectiveReaderPrefs(
     spreadMode: override?.spreadMode ?? settings.spreadMode,
     separateCover: override?.separateCover ?? settings.separateCover,
     fitMode: override?.fitMode ?? settings.fitMode,
+    continuousScroll: override?.continuousScroll ?? settings.continuousScroll,
     backgroundTheme: settings.backgroundTheme,
     brightnessDim: settings.brightnessDim,
     tapZoneLayout: settings.tapZoneLayout,
@@ -116,6 +122,7 @@ export const useSettingsStore = create<SettingsState>()(
       spreadMode: 'auto',
       separateCover: true,
       fitMode: 'contain',
+      continuousScroll: false,
       backgroundTheme: 'oled',
       brightnessDim: 0,
       tapZoneLayout: 'standard',
@@ -126,6 +133,8 @@ export const useSettingsStore = create<SettingsState>()(
       seriesOverrides: {},
 
       setDefaults: (partial) => set((state) => ({ ...state, ...partial })),
+
+      setContinuousScroll: (continuousScroll) => set({ continuousScroll }),
 
       setSeriesOverride: (seriesId, override) =>
         set((state) => ({
@@ -153,6 +162,7 @@ export const useSettingsStore = create<SettingsState>()(
         spreadMode: state.spreadMode,
         separateCover: state.separateCover,
         fitMode: state.fitMode,
+        continuousScroll: state.continuousScroll,
         backgroundTheme: state.backgroundTheme,
         brightnessDim: state.brightnessDim,
         tapZoneLayout: state.tapZoneLayout,
@@ -162,6 +172,21 @@ export const useSettingsStore = create<SettingsState>()(
         autoDownloadWifiOnly: state.autoDownloadWifiOnly,
         seriesOverrides: state.seriesOverrides,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<SettingsState> | undefined) ?? {};
+        return {
+          ...currentState,
+          ...persisted,
+          continuousScroll:
+            typeof persisted.continuousScroll === 'boolean'
+              ? persisted.continuousScroll
+              : currentState.continuousScroll,
+          seriesOverrides:
+            persisted.seriesOverrides && typeof persisted.seriesOverrides === 'object'
+              ? persisted.seriesOverrides
+              : currentState.seriesOverrides,
+        };
+      },
     }
   )
 );

@@ -22,6 +22,11 @@ import {
 import { useInfiniteSeries, useLibraries } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import {
+  getAdjustedGridCardWidth,
+  getBottomInsetPadding,
+  getHorizontalSafePadding,
+} from '@/theme/safeArea';
 
 type ReadFilter = 'ALL' | ReadStatus;
 type SortOption =
@@ -45,8 +50,18 @@ const SORT_OPTIONS: FilterChipOption<SortOption>[] = [
 export default function LibrariesScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { gridColumns, horizontalPadding, gridGap, cardWidth } =
+  const { isTablet, gridColumns, horizontalPadding, gridGap, cardWidth } =
     useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(
+    isTablet ? { ...insets, left: 0 } : insets,
+    horizontalPadding
+  );
+  const safeCardWidth = getAdjustedGridCardWidth(
+    cardWidth,
+    gridColumns,
+    horizontalPadding,
+    safeHorizontal
+  );
 
   const [selectedLibrary, setSelectedLibrary] = useState<string>('ALL');
   const [readFilter, setReadFilter] = useState<ReadFilter>('ALL');
@@ -75,11 +90,19 @@ export default function LibrariesScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.header, safeHorizontal]}>
         <Text style={styles.heading}>Kirjastot</Text>
       </View>
 
-      <View style={styles.filters}>
+      <View
+        style={[
+          styles.filters,
+          {
+            paddingLeft: Math.max(0, safeHorizontal.paddingLeft - horizontalPadding),
+            paddingRight: Math.max(0, safeHorizontal.paddingRight - horizontalPadding),
+          },
+        ]}
+      >
         {libraryOptions.length > 1 ? (
           <FilterChipRow
             options={libraryOptions}
@@ -126,9 +149,10 @@ export default function LibrariesScreen() {
           numColumns={gridColumns}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
-            paddingHorizontal: horizontalPadding,
+            paddingLeft: safeHorizontal.paddingLeft,
+            paddingRight: safeHorizontal.paddingRight,
             paddingTop: 10,
-            paddingBottom: Math.max(24, insets.bottom + 18),
+            paddingBottom: getBottomInsetPadding(insets, 24, 18),
             gap: gridGap,
           }}
           columnWrapperStyle={gridColumns > 1 ? { gap: gridGap } : undefined}
@@ -156,7 +180,7 @@ export default function LibrariesScreen() {
           renderItem={({ item }) => (
             <SeriesCard
               series={item}
-              width={cardWidth}
+              width={safeCardWidth}
               onPress={() => router.push(`/series/${item.id}`)}
             />
           )}

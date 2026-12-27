@@ -17,11 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/auth/authStore';
 import { isInsecureHttpUrl, normalizeServerUrl } from '@/auth/credentials';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 type AuthMode = 'apiKey' | 'basic';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
+  const safeHorizontal = getHorizontalSafePadding(insets, 18);
   const router = useRouter();
   const login = useAuthStore((state) => state.login);
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -82,7 +84,11 @@ export default function LoginScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.container,
-          { paddingTop: insets.top + 36, paddingBottom: insets.bottom + 32 },
+          safeHorizontal,
+          {
+            paddingTop: insets.top + 36,
+            paddingBottom: getBottomInsetPadding(insets, 32, 32),
+          },
         ]}
         keyboardShouldPersistTaps="handled"
       >

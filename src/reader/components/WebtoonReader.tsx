@@ -3,6 +3,7 @@ import React, {
   forwardRef,
   memo,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -11,6 +12,7 @@ import React, {
 import {
   ActivityIndicator,
   FlatList,
+  type GestureResponderEvent,
   Pressable,
   StyleSheet,
   Text,
@@ -93,8 +95,10 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
 
   return (
     <Pressable
-      onPress={(e) => {
-        onTap(e.nativeEvent.pageX, e.nativeEvent.pageY);
+      onPress={(e: GestureResponderEvent) => {
+        const pageX = e?.nativeEvent?.pageX ?? e?.nativeEvent?.locationX ?? 0;
+        const pageY = e?.nativeEvent?.pageY ?? e?.nativeEvent?.locationY ?? 0;
+        onTap(pageX, pageY);
       }}
       style={[styles.row, { width: rowWidth, height: rowHeight }]}
     >
@@ -110,7 +114,8 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
           </Text>
           <Pressable
             style={styles.retryBtn}
-            onPress={() => {
+            onPress={(e) => {
+              e?.stopPropagation?.();
               setFailed(false);
               setLoading(true);
               setRetrySeed((s) => s + 1);
@@ -123,6 +128,7 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
         <>
           <Image
             source={imageSource}
+            recyclingKey={`${bookId}-${page.number}`}
             style={{ width: rowWidth, height: rowHeight }}
             contentFit="cover"
             cachePolicy={isLocal ? 'memory' : 'memory-disk'}
@@ -171,9 +177,27 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
     },
     ref
   ) {
+    const containerRef = useRef<React.ComponentRef<typeof View>>(null);
+    const containerOriginRef = useRef({ x: 0, y: 0 });
     const listRef = useRef<FlatList<PageDto>>(null);
     const scrollOffsetRef = useRef(0);
     const currentPageRef = useRef(initialPage);
+    const onPageChangeRef = useRef(onPageChange);
+    onPageChangeRef.current = onPageChange;
+    const onTapRef = useRef(onTap);
+    onTapRef.current = onTap;
+    const realigningRef = useRef(false);
+    const prevViewportKeyRef = useRef(`${width}x${height}`);
+
+    const measureContainerOrigin = useCallback(() => {
+      if (typeof containerRef.current?.measureInWindow === 'function') {
+        containerRef.current.measureInWindow((winX, winY) => {
+          if (Number.isFinite(winX) && Number.isFinite(winY)) {
+            containerOriginRef.current = { x: winX, y: winY };
+          }
+        });
+      }
+    }, []);
 
     const layout = useMemo<ComputedWebtoonLayout>(() => {
       const heights: number[] = [];
@@ -197,13 +221,60 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [bookId, pages.length]);
 
+    // Sync currentPageRef when switching books
+    useEffect(() => {
+      currentPageRef.current = initialPage;
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [bookId]);
+
+    // Maintain scroll alignment and refresh window origin on rotation / viewport resize
+    useEffect(() => {
+      measureContainerOrigin();
+      const viewportKey = `${width}x${height}`;
+      if (prevViewportKeyRef.current === viewportKey) {
+        return;
+      }
+      prevViewportKeyRef.current = viewportKey;
+      if (pages.length === 0 || width <= 0) return;
+
+      const idx = pages.findIndex((p) => p.number === currentPageRef.current);
+      if (idx < 0) return;
+      const targetOffset = layout.offsets[idx] ?? 0;
+      realigningRef.current = true;
+      const raf = requestAnimationFrame(() => {
+        listRef.current?.scrollToOffset({ offset: targetOffset, animated: false });
+        scrollOffsetRef.current = targetOffset;
+        setTimeout(() => {
+          realigningRef.current = false;
+        }, 60);
+      });
+      return () => {
+        cancelAnimationFrame(raf);
+        realigningRef.current = false;
+      };
+    }, [width, height, pages, layout.offsets, measureContainerOrigin]);
+
+    const handleRowTap = useCallback((pageX: number, pageY: number) => {
+      let origin = containerOriginRef.current;
+      if (typeof containerRef.current?.measureInWindow === 'function') {
+        containerRef.current.measureInWindow((winX, winY) => {
+          if (Number.isFinite(winX) && Number.isFinite(winY)) {
+            const nextOrigin = { x: winX, y: winY };
+            containerOriginRef.current = nextOrigin;
+            origin = nextOrigin;
+          }
+        });
+      }
+      onTapRef.current(pageX - origin.x, pageY - origin.y);
+    }, []);
+
     useImperativeHandle(ref, () => ({
       goToPage: (pageNumber: number, animated = true) => {
         const idx = pages.findIndex((p) => p.number === pageNumber);
         if (idx >= 0) {
           currentPageRef.current = pageNumber;
           listRef.current?.scrollToIndex({ index: idx, animated });
-          onPageChange(pageNumber);
+          onPageChangeRef.current(pageNumber);
         }
       },
       scrollBy: (deltaY: number) => {
@@ -218,68 +289,80 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
 
     const onViewableItemsChanged = useCallback(
       ({ viewableItems }: { viewableItems: WebtoonViewToken[] }) => {
-        if (viewableItems.length === 0) return;
+        if (realigningRef.current || viewableItems.length === 0) return;
         const firstVisible = viewableItems
           .filter((t) => t.item && t.isViewable)
           .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))[0];
         const pageNum = firstVisible?.item?.number;
         if (pageNum && pageNum !== currentPageRef.current) {
           currentPageRef.current = pageNum;
-          onPageChange(pageNum);
+          onPageChangeRef.current(pageNum);
         }
       },
-      [onPageChange]
+      []
     );
 
     if (pages.length === 0 || width <= 0) {
-      return <View style={{ flex: 1 }} />;
+      return <View style={styles.container} />;
     }
 
     return (
-      <FlatList
-        ref={listRef}
-        data={pages}
-        keyExtractor={(item) => `${bookId}-webtoon-${item.number}`}
-        showsVerticalScrollIndicator={false}
-        initialScrollIndex={initialIndex}
-        windowSize={5}
-        initialNumToRender={3}
-        maxToRenderPerBatch={3}
-        getItemLayout={(_data, index) => ({
-          length: layout.heights[index] ?? Math.round(width * 1.45),
-          offset: layout.offsets[index] ?? 0,
-          index,
-        })}
-        onScroll={(e) => {
-          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-        }}
-        scrollEventThrottle={32}
-        onScrollToIndexFailed={(info) => {
-          listRef.current?.scrollToOffset({
-            offset: layout.offsets[info.index] ?? info.averageItemLength * info.index,
-            animated: false,
-          });
-        }}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        renderItem={({ item, index }) => (
-          <WebtoonPageRow
-            client={client}
-            bookId={bookId}
-            page={item}
-            rowWidth={width}
-            rowHeight={layout.heights[index] ?? Math.round(height * 0.8)}
-            isDarkTheme={isDarkTheme}
-            downloadedBook={downloadedBook}
-            onTap={onTap}
-          />
-        )}
-      />
+      <View
+        ref={containerRef}
+        collapsable={false}
+        style={styles.container}
+        onLayout={measureContainerOrigin}
+      >
+        <FlatList
+          ref={listRef}
+          style={{ width, height }}
+          data={pages}
+          extraData={`${width}x${height}-${isDarkTheme}`}
+          keyExtractor={(item) => `${bookId}-webtoon-${item.number}`}
+          showsVerticalScrollIndicator={false}
+          initialScrollIndex={initialIndex}
+          windowSize={5}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          getItemLayout={(_data, index) => ({
+            length: layout.heights[index] ?? Math.round(width * 1.45),
+            offset: layout.offsets[index] ?? 0,
+            index,
+          })}
+          onScroll={(e) => {
+            scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={32}
+          onScrollToIndexFailed={(info) => {
+            listRef.current?.scrollToOffset({
+              offset: layout.offsets[info.index] ?? info.averageItemLength * info.index,
+              animated: false,
+            });
+          }}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
+          renderItem={({ item, index }) => (
+            <WebtoonPageRow
+              client={client}
+              bookId={bookId}
+              page={item}
+              rowWidth={width}
+              rowHeight={layout.heights[index] ?? Math.round(height * 0.8)}
+              isDarkTheme={isDarkTheme}
+              downloadedBook={downloadedBook}
+              onTap={handleRowTap}
+            />
+          )}
+        />
+      </View>
     );
   }
 );
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
   row: {
     alignItems: 'center',
     justifyContent: 'center',

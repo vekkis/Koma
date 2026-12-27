@@ -23,6 +23,7 @@ import type { DownloadedBookRecord } from '@/downloads/types';
 import { useKomgaClient } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 interface SeriesGroup {
   seriesId: string;
@@ -35,7 +36,11 @@ export default function DownloadsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const client = useKomgaClient();
-  const { horizontalPadding } = useResponsiveLayout();
+  const { isTablet, horizontalPadding } = useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(
+    isTablet ? { ...insets, left: 0 } : insets,
+    horizontalPadding
+  );
 
   const booksMap = useDownloadStore((s) => s.books);
   const totalBytes = useDownloadStore((s) => s.totalBytes);
@@ -121,7 +126,7 @@ export default function DownloadsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.header, safeHorizontal]}>
         <Text style={styles.heading}>Ladatut</Text>
         {hasAny ? (
           <Pressable style={styles.clearBtn} onPress={confirmClearAll}>
@@ -135,7 +140,10 @@ export default function DownloadsScreen() {
         <View
           style={[
             styles.summaryBar,
-            { marginHorizontal: horizontalPadding },
+            {
+              marginLeft: safeHorizontal.paddingLeft,
+              marginRight: safeHorizontal.paddingRight,
+            },
           ]}
         >
           <Ionicons name="phone-portrait-outline" size={18} color={colors.success} />
@@ -155,9 +163,10 @@ export default function DownloadsScreen() {
       ) : (
         <ScrollView
           contentContainerStyle={{
-            paddingHorizontal: horizontalPadding,
+            paddingLeft: safeHorizontal.paddingLeft,
+            paddingRight: safeHorizontal.paddingRight,
             paddingTop: 12,
-            paddingBottom: Math.max(28, insets.bottom + 20),
+            paddingBottom: getBottomInsetPadding(insets, 28, 20),
             gap: 20,
           }}
         >

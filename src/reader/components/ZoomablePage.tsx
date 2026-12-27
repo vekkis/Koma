@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image, type ImageContentFit } from 'expo-image';
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -28,6 +28,7 @@ import type { PageDto } from '@/api/types';
 import { resolvePageImageSource } from '@/downloads/localFirst';
 import type { DownloadedBookRecord } from '@/downloads/types';
 import type { ReaderSpread } from '@/reader/spreadEngine';
+import { clampTapCoordinates } from '@/reader/tapZones';
 import type { FitMode } from '@/store/settingsStore';
 import { colors } from '@/theme/colors';
 
@@ -44,6 +45,8 @@ interface ZoomablePageProps {
   fitMode: FitMode;
   isDarkTheme: boolean;
   downloadedBook?: DownloadedBookRecord | null;
+  isActive?: boolean;
+  resetToken?: number;
   onTap: (x: number, y: number) => void;
   onZoomChange?: (isZoomed: boolean) => void;
 }
@@ -199,6 +202,8 @@ export const ZoomablePage = memo(function ZoomablePage({
   fitMode,
   isDarkTheme,
   downloadedBook,
+  isActive = true,
+  resetToken = 0,
   onTap,
   onZoomChange,
 }: ZoomablePageProps) {
@@ -209,10 +214,52 @@ export const ZoomablePage = memo(function ZoomablePage({
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
   const isZoomedSV = useSharedValue(false);
+  const [isZoomed, setIsZoomed] = useState(false);
 
-  const reportZoom = (zoomed: boolean) => {
-    onZoomChange?.(zoomed);
-  };
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+
+  const reportZoom = useCallback((zoomed: boolean) => {
+    setIsZoomed(zoomed);
+    onZoomChangeRef.current?.(zoomed);
+  }, []);
+
+  const resetKey = `${bookId}:${spread.id}:${width}x${height}:${resetToken}`;
+  const prevResetKeyRef = useRef(resetKey);
+  const prevIsActiveRef = useRef(isActive);
+
+  useEffect(() => {
+    const keyChanged = prevResetKeyRef.current !== resetKey;
+    const becameInactive = prevIsActiveRef.current && !isActive;
+    prevResetKeyRef.current = resetKey;
+    prevIsActiveRef.current = isActive;
+
+    if (!keyChanged && !becameInactive) {
+      return;
+    }
+
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
+    isZoomedSV.value = false;
+    setIsZoomed(false);
+    if (keyChanged && isActive) {
+      onZoomChangeRef.current?.(false);
+    }
+  }, [
+    resetKey,
+    isActive,
+    scale,
+    savedScale,
+    translateX,
+    translateY,
+    savedTranslateX,
+    savedTranslateY,
+    isZoomedSV,
+  ]);
 
   const resetZoomWorklet = () => {
     'worklet';
@@ -254,6 +301,7 @@ export const ZoomablePage = memo(function ZoomablePage({
   const doubleTapGesture = useTapGesture({
     numberOfTaps: 2,
     maxDuration: 260,
+    maxDelay: 250,
     runOnJS: true,
     onActivate: (e) => {
       if (scale.value > 1.05) {
@@ -269,8 +317,9 @@ export const ZoomablePage = memo(function ZoomablePage({
         const next = DOUBLE_TAP_SCALE;
         const maxX = (width * next - width) / 2;
         const maxY = (height * next - height) / 2;
-        const offsetX = clampWorklet((width / 2 - e.x) * (next - 1), -maxX, maxX);
-        const offsetY = clampWorklet((height / 2 - e.y) * (next - 1), -maxY, maxY);
+        const { x, y } = clampTapCoordinates(e.x, e.y, width, height);
+        const offsetX = clampWorklet((width / 2 - x) * (next - 1), -maxX, maxX);
+        const offsetY = clampWorklet((height / 2 - y) * (next - 1), -maxY, maxY);
         scale.value = withTiming(next, { duration: 200 });
         savedScale.value = next;
         translateX.value = withTiming(offsetX, { duration: 200 });
@@ -285,14 +334,17 @@ export const ZoomablePage = memo(function ZoomablePage({
 
   const singleTapGesture = useTapGesture({
     numberOfTaps: 1,
-    maxDuration: 260,
+    maxDuration: 450,
+    maxDistance: 18,
     runOnJS: true,
     onActivate: (e) => {
-      onTap(e.x, e.y);
+      const { x, y } = clampTapCoordinates(e.x, e.y, width, height);
+      onTap(x, y);
     },
   });
 
   const panGesture = usePanGesture({
+    enabled: isZoomed,
     minPointers: 1,
     maxPointers: 2,
     minDistance: 6,
@@ -329,7 +381,7 @@ export const ZoomablePage = memo(function ZoomablePage({
 
   return (
     <GestureDetector gesture={composed}>
-      <View style={[styles.viewport, { width, height }]}>
+      <View collapsable={false} style={[styles.viewport, { width, height }]}>
         <Animated.View
           style={[
             styles.spreadRow,
@@ -363,6 +415,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'transparent',
   },
   spreadRow: {
     flexDirection: 'row',

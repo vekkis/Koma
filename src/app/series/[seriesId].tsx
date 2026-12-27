@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { BookDto } from '@/api/types';
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
@@ -38,6 +39,7 @@ import {
 } from '@/store/settingsStore';
 import { queryClient } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 function pickResumeBook(books: BookDto[]): BookDto | null {
   if (books.length === 0) return null;
@@ -53,7 +55,9 @@ export default function SeriesDetailScreen() {
   const { seriesId } = useLocalSearchParams<{ seriesId: string }>();
   const router = useRouter();
   const client = useKomgaClient();
+  const insets = useSafeAreaInsets();
   const { isTablet, horizontalPadding } = useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(insets, horizontalPadding);
 
   const seriesQuery = useSeries(seriesId);
   const booksQuery = useSeriesBooks(seriesId);
@@ -233,9 +237,10 @@ export default function SeriesDetailScreen() {
           />
         }
         contentContainerStyle={{
-          paddingHorizontal: horizontalPadding,
+          paddingLeft: safeHorizontal.paddingLeft,
+          paddingRight: safeHorizontal.paddingRight,
           paddingTop: 10,
-          paddingBottom: 32,
+          paddingBottom: getBottomInsetPadding(insets, 32, 20),
           gap: 10,
         }}
         ListHeaderComponent={

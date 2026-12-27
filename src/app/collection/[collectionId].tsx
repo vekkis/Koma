@@ -1,18 +1,32 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SeriesCard } from '@/components/SeriesCard';
 import { EmptyState, ErrorView, LoadingView } from '@/components/StateViews';
 import { useCollection, useCollectionSeries } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import {
+  getAdjustedGridCardWidth,
+  getBottomInsetPadding,
+  getHorizontalSafePadding,
+} from '@/theme/safeArea';
 
 export default function CollectionDetailScreen() {
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { gridColumns, horizontalPadding, gridGap, cardWidth } =
     useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(insets, horizontalPadding);
+  const safeCardWidth = getAdjustedGridCardWidth(
+    cardWidth,
+    gridColumns,
+    horizontalPadding,
+    safeHorizontal
+  );
 
   const collectionQuery = useCollection(collectionId);
   const seriesQuery = useCollectionSeries(collectionId);
@@ -48,16 +62,17 @@ export default function CollectionDetailScreen() {
           numColumns={gridColumns}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{
-            paddingHorizontal: horizontalPadding,
+            paddingLeft: safeHorizontal.paddingLeft,
+            paddingRight: safeHorizontal.paddingRight,
             paddingTop: 12,
-            paddingBottom: 28,
+            paddingBottom: getBottomInsetPadding(insets, 28, 20),
             gap: gridGap,
           }}
           columnWrapperStyle={gridColumns > 1 ? { gap: gridGap } : undefined}
           renderItem={({ item }) => (
             <SeriesCard
               series={item}
-              width={cardWidth}
+              width={safeCardWidth}
               onPress={() => router.push(`/series/${item.id}`)}
             />
           )}

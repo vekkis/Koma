@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +21,12 @@ import {
 import type { DownloadedBookRecord } from '@/downloads/types';
 import type { SyncConflict } from '@/sync/conflictResolver';
 import { colors } from '@/theme/colors';
+import {
+  createOrientationInsetCache,
+  getBottomInsetPadding,
+  getHorizontalSafePadding,
+  resolveOrientationInsets,
+} from '@/theme/safeArea';
 
 interface ReaderHudProps {
   visible: boolean;
@@ -178,6 +185,17 @@ export function ReaderHud({
   onResolveConflict,
 }: ReaderHudProps) {
   const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+  const insetCacheRef = useRef(createOrientationInsetCache());
+  const effectiveInsets = resolveOrientationInsets(
+    insets,
+    isLandscape,
+    insetCacheRef.current
+  );
+  const topHorizontal = getHorizontalSafePadding(effectiveInsets, 12);
+  const bottomHorizontal = getHorizontalSafePadding(effectiveInsets, 14);
+  const conflictHorizontal = getHorizontalSafePadding(effectiveInsets, 12);
   const opacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
 
   useEffect(() => {
@@ -195,7 +213,11 @@ export function ReaderHud({
         <View
           style={[
             styles.conflictBanner,
-            { top: (visible ? insets.top + 66 : insets.top + 12) },
+            {
+              top: visible ? effectiveInsets.top + 66 : effectiveInsets.top + 12,
+              left: conflictHorizontal.paddingLeft,
+              right: conflictHorizontal.paddingRight,
+            },
           ]}
         >
           <View style={styles.conflictTextWrap}>
@@ -231,7 +253,16 @@ export function ReaderHud({
         style={[StyleSheet.absoluteFill, { opacity }]}
       >
         {/* Top bar */}
-        <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View
+          style={[
+            styles.topBar,
+            {
+              paddingTop: effectiveInsets.top + 8,
+              paddingLeft: topHorizontal.paddingLeft,
+              paddingRight: topHorizontal.paddingRight,
+            },
+          ]}
+        >
           <Pressable style={styles.iconBtn} onPress={onBack} hitSlop={10}>
             <Ionicons name="arrow-back" size={23} color={colors.text} />
           </Pressable>
@@ -252,7 +283,16 @@ export function ReaderHud({
         </View>
 
         {/* Bottom bar */}
-        <View style={[styles.bottomBar, { paddingBottom: Math.max(14, insets.bottom + 8) }]}>
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              paddingBottom: getBottomInsetPadding(effectiveInsets, 14, 10),
+              paddingLeft: bottomHorizontal.paddingLeft,
+              paddingRight: bottomHorizontal.paddingRight,
+            },
+          ]}
+        >
           <View style={styles.bottomRow}>
             <Pressable
               style={[styles.navBookBtn, !hasPreviousBook && styles.navDisabled]}

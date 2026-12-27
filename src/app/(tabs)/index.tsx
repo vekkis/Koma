@@ -23,25 +23,26 @@ import {
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { progressSyncManager } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 function BookShelf({
   title,
   books,
   cardWidth,
-  horizontalPadding,
+  safeHorizontal,
   onOpenBook,
 }: {
   title: string;
   books: BookDto[];
   cardWidth: number;
-  horizontalPadding: number;
+  safeHorizontal: { paddingLeft: number; paddingRight: number };
   onOpenBook: (bookId: string) => void;
 }) {
   if (books.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { paddingHorizontal: horizontalPadding }]}>
+      <Text style={[styles.sectionTitle, safeHorizontal]}>
         {title}
       </Text>
       <FlatList
@@ -50,7 +51,8 @@ function BookShelf({
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{
-          paddingHorizontal: horizontalPadding,
+          paddingLeft: safeHorizontal.paddingLeft,
+          paddingRight: safeHorizontal.paddingRight,
           gap: 12,
         }}
         renderItem={({ item }) => (
@@ -70,6 +72,10 @@ export default function HomeScreen() {
   const router = useRouter();
   const { isTablet, horizontalPadding } = useResponsiveLayout();
   const shelfCardWidth = isTablet ? 156 : 132;
+  const safeHorizontal = getHorizontalSafePadding(
+    isTablet ? { ...insets, left: 0 } : insets,
+    horizontalPadding
+  );
 
   const keepReading = useKeepReading(20);
   const onDeck = useOnDeck(20);
@@ -105,12 +111,19 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={[styles.header, { paddingHorizontal: horizontalPadding }]}>
+      <View style={[styles.header, safeHorizontal]}>
         <Text style={styles.heading}>Koma</Text>
         <SyncStatusBadge onPress={() => void progressSyncManager.flushAllPending()} />
       </View>
 
-      <UpdateBanner horizontalPadding={horizontalPadding} />
+      <View
+        style={{
+          paddingLeft: Math.max(0, safeHorizontal.paddingLeft - horizontalPadding),
+          paddingRight: Math.max(0, safeHorizontal.paddingRight - horizontalPadding),
+        }}
+      >
+        <UpdateBanner horizontalPadding={horizontalPadding} />
+      </View>
 
       {isLoading ? (
         <LoadingView label="Haetaan lukutilannetta…" />
@@ -133,7 +146,7 @@ export default function HomeScreen() {
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: Math.max(24, insets.bottom + 18) },
+            { paddingBottom: getBottomInsetPadding(insets, 24, 18) },
           ]}
           refreshControl={
             <RefreshControl
@@ -147,21 +160,21 @@ export default function HomeScreen() {
             title="Jatka lukemista"
             books={keepList}
             cardWidth={shelfCardWidth}
-            horizontalPadding={horizontalPadding}
+            safeHorizontal={safeHorizontal}
             onOpenBook={openBook}
           />
           <BookShelf
             title="Seuraavaksi vuorossa"
             books={deckList}
             cardWidth={shelfCardWidth}
-            horizontalPadding={horizontalPadding}
+            safeHorizontal={safeHorizontal}
             onOpenBook={openBook}
           />
           <BookShelf
             title="Viimeksi lisätyt"
             books={latestList}
             cardWidth={shelfCardWidth}
-            horizontalPadding={horizontalPadding}
+            safeHorizontal={safeHorizontal}
             onOpenBook={openBook}
           />
         </ScrollView>

@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AuthenticatedImage } from '@/components/AuthenticatedImage';
 import { DownloadButton } from '@/components/DownloadButton';
@@ -23,12 +24,15 @@ import {
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
+import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 export default function ReadListDetailScreen() {
   const { readlistId } = useLocalSearchParams<{ readlistId: string }>();
   const router = useRouter();
   const client = useKomgaClient();
+  const insets = useSafeAreaInsets();
   const { horizontalPadding } = useResponsiveLayout();
+  const safeHorizontal = getHorizontalSafePadding(insets, horizontalPadding);
 
   const readListQuery = useReadList(readlistId);
   const booksQuery = useReadListBooks(readlistId);
@@ -78,9 +82,10 @@ export default function ReadListDetailScreen() {
             />
           }
           contentContainerStyle={{
-            paddingHorizontal: horizontalPadding,
+            paddingLeft: safeHorizontal.paddingLeft,
+            paddingRight: safeHorizontal.paddingRight,
             paddingTop: 10,
-            paddingBottom: 32,
+            paddingBottom: getBottomInsetPadding(insets, 32, 20),
             gap: 10,
           }}
           ListHeaderComponent={
