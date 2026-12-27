@@ -34,6 +34,13 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
+## Releases & CI/CD
+
+- The app name is `sivu` (lowercase `s`), Android package is `com.vekkis.sivu`, and the public GitHub repository is `vekkis/sivu`.
+- Release Android `.apk` builds and GitHub Releases are built and signed automatically in **GitHub Actions** (`.github/workflows/android-release.yml` via `plugins/withAndroidReleaseSigning.js` and GitHub Secrets). Do **not** build release APKs locally unless explicitly requested.
+- To cut a release: update `expo.version` and increment `expo.android.versionCode` in `app.json` to match the tag, commit & push, then push a `v*` tag (e.g. `v1.0.6` or `v1.0.6-beta`) or trigger `Android Release APK` via `workflow_dispatch`.
+- `.github/workflows/ci.yml` runs `npm run typecheck` and `npm test` on pushes/PRs to `main` and `beta`.
+
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
