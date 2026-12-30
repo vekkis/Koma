@@ -9,6 +9,7 @@ import {
   resolveBookCoverSource,
 } from '@/downloads/localFirst';
 import { useKomgaClient } from '@/hooks/useKomgaQueries';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { AuthenticatedImage } from './AuthenticatedImage';
 
@@ -25,6 +26,7 @@ export function BookCard({
   onPress,
   showSeriesTitle = true,
 }: BookCardProps) {
+  const { t } = useTranslation();
   const client = useKomgaClient();
   const downloaded = useDownloadStore((s) => s.books[book.id] ?? null);
   const isDownloaded = isBookFullyDownloaded(downloaded);
@@ -37,9 +39,9 @@ export function BookCard({
 
   const displayTitle = book.metadata?.title || book.name;
   const pageBadge = isCompleted
-    ? 'Luettu'
+    ? t('common.read')
     : currentPage > 0
-      ? `s. ${currentPage}/${totalPages}`
+      ? t('common.pageProgress', { current: currentPage, total: totalPages })
       : null;
 
   return (

@@ -7,12 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Valinnainen julkaisutagi (esim. v1.0.5 tai v1.0.5-beta). Tyhjänä APK tallennetaan 7 pv artifaktiksi ilman GitHub Releasea.'
+        description: 'Optional release tag (e.g. v1.0.5 or v1.0.5-beta). When empty, the APK is saved as a 7-day artifact without creating a GitHub Release.'
         required: false
         default: ''
         type: string
       architectures:
-        description: 'Rakennettavat CPU-arkkitehtuurit'
+        description: 'Target CPU architectures to build'
         required: false
         default: 'armeabi-v7a,arm64-v8a'
         type: choice
@@ -21,7 +21,7 @@ on:
           - 'arm64-v8a'
           - 'armeabi-v7a,arm64-v8a,x86,x86_64'
       skip_tests:
-        description: 'Ohita testit manuaalisessa testibuildissa (tagi-julkaisuissa testit ajetaan aina).'
+        description: 'Skip unit tests in a manual test build (tagged releases always run tests).'
         required: false
         default: false
         type: boolean
@@ -89,18 +89,18 @@ jobs:
 
           if [ "$IS_RELEASE" = "true" ]; then
             if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Virheellinen julkaisutagi '$TAG'. Käytä muotoa vX.Y.Z tai vX.Y.Z-beta (esim. v1.0.5)."
+              echo "::error::Invalid release tag '$TAG'. Use format vX.Y.Z or vX.Y.Z-beta (e.g. v1.0.5)."
               exit 1
             fi
 
             TAG_BASE_VERSION="${BASH_REMATCH[1]}"
             if [ "$TAG_BASE_VERSION" != "$APP_VERSION" ]; then
-              echo "::error::Tagin versio '$TAG_BASE_VERSION' (tagista '$TAG') ei täsmää app.jsonin versioon '$APP_VERSION'. Päivitä app.json ennen julkaisua."
+              echo "::error::Tag version '$TAG_BASE_VERSION' (from tag '$TAG') does not match app.json version '$APP_VERSION'. Update app.json before releasing."
               exit 1
             fi
 
             if [ "$HAS_RELEASE_SIGNING" != "true" ]; then
-              echo "::error::Release-julkaisu vaatii kaikki neljä GitHub Secretiä. Puuttuvat: ${MISSING_SECRETS[*]}"
+              echo "::error::Release builds require all four GitHub Secrets. Missing: ${MISSING_SECRETS[*]}"
               exit 1
             fi
 
@@ -108,7 +108,7 @@ jobs:
             APK_NAME="sivu-${TAG}"
           else
             if [ "$HAS_RELEASE_SIGNING" != "true" ]; then
-              echo "::warning::Release-keystore-salaisuuksia puuttuu (${MISSING_SECRETS[*]}). Manuaalinen testi-APK allekirjoitetaan debug-avaimella."
+              echo "::warning::Missing release keystore secrets (${MISSING_SECRETS[*]}). Manual test APK will be signed with the debug key."
             fi
 
             APK_FILENAME="sivu-${APP_VERSION}-${SHORT_SHA}.apk"
@@ -126,7 +126,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           echo "App version: $APP_VERSION"
-          echo "Tag: ${TAG:-<ei julkaisutagia>}"
+          echo "Tag: ${TAG:-<no release tag>}"
           echo "Release mode: $IS_RELEASE"
           echo "Architectures: $ARCHITECTURES"
           echo "Release signing: $HAS_RELEASE_SIGNING"
@@ -166,7 +166,7 @@ jobs:
           chmod 600 "$KEYSTORE_PATH"
 
           if [ ! -s "$KEYSTORE_PATH" ]; then
-            echo "::error::Purettu keystore-tiedosto on tyhjä. Tarkista ANDROID_KEYSTORE_BASE64-salaisuus."
+            echo "::error::Decoded keystore file is empty. Check the ANDROID_KEYSTORE_BASE64 secret."
             exit 1
           fi
 
@@ -207,7 +207,7 @@ jobs:
           DEST_APK="${RUNNER_TEMP}/${APK_FILENAME}"
 
           if [ ! -f "$SOURCE_APK" ]; then
-            echo "::error::Rakennettua APK-tiedostoa ei löytynyt polusta $SOURCE_APK."
+            echo "::error::Built APK file not found at $SOURCE_APK."
             exit 1
           fi
 
@@ -216,16 +216,16 @@ jobs:
           APK_SHA256="$(sha256sum "$DEST_APK" | awk '{print $1}')"
 
           {
-            echo "### Android APK valmis"
+            echo "### Android APK ready"
             echo ""
-            echo "| Kenttä | Arvo |"
+            echo "| Field | Value |"
             echo "| --- | --- |"
-            echo "| Tiedosto | \`${APK_FILENAME}\` |"
-            echo "| Versio | \`${APP_VERSION}\` |"
-            echo "| Tagi | \`${TAG:-manuaalinen testibuild}\` |"
-            echo "| Arkkitehtuurit | \`${ARCHITECTURES}\` |"
-            echo "| Release-allekirjoitus | \`${HAS_RELEASE_SIGNING}\` |"
-            echo "| Koko | ${APK_SIZE} |"
+            echo "| File | \`${APK_FILENAME}\` |"
+            echo "| Version | \`${APP_VERSION}\` |"
+            echo "| Tag | \`${TAG:-manual test build}\` |"
+            echo "| Architectures | \`${ARCHITECTURES}\` |"
+            echo "| Release signing | \`${HAS_RELEASE_SIGNING}\` |"
+            echo "| Size | ${APK_SIZE} |"
             echo "| SHA-256 | \`${APK_SHA256}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -243,7 +243,7 @@ jobs:
           APK_PATH="${RUNNER_TEMP}/${APK_FILENAME}"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Julkaisu $TAG on jo olemassa — päivitetään APK-tiedosto."
+            echo "Release $TAG already exists — updating APK asset."
             gh release upload "$TAG" "$APK_PATH" --clobber
           else
             CREATE_ARGS=(

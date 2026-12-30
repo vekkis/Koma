@@ -3,6 +3,7 @@ import {
   buildAuthHeaders,
   normalizeServerUrl,
 } from '@/auth/credentials';
+import { t } from '@/i18n';
 import type {
   BookDto,
   CollectionDto,
@@ -123,12 +124,12 @@ export class KomgaClient {
 
         const friendlyMessage =
           response.status === 401
-            ? 'Virheellinen API-avain tai käyttäjätunnus/salasana (401).'
+            ? t('api.unauthorized401')
             : response.status === 403
-              ? 'Käyttö estetty tällä tunnuksella (403).'
+              ? t('api.forbidden403')
               : response.status === 404
-                ? `Resurssia ei löytynyt (${path}).`
-                : serverMessage || `Palvelinvirhe (${response.status}).`;
+                ? t('api.notFound404', { path })
+                : serverMessage || t('api.serverError', { status: response.status });
 
         throw new KomgaApiError(friendlyMessage, response.status);
       }
@@ -154,17 +155,13 @@ export class KomgaClient {
       }
 
       if (error instanceof Error && error.name === 'AbortError') {
-        throw new KomgaApiError(
-          'Yhteys Komga-palvelimeen aikakatkaistiin.',
-          0,
-          { isNetworkError: true }
-        );
+        throw new KomgaApiError(t('api.timeout'), 0, { isNetworkError: true });
       }
 
       const message =
         error instanceof Error
-          ? `Verkkovirhe: ${error.message}`
-          : 'Yhteyden muodostaminen Komga-palvelimeen epäonnistui.';
+          ? t('api.networkError', { message: error.message })
+          : t('api.connectionFailed');
 
       throw new KomgaApiError(message, 0, { isNetworkError: true });
     } finally {

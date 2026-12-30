@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SeriesDto } from '@/api/types';
 import { useKomgaClient } from '@/hooks/useKomgaQueries';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { AuthenticatedImage } from './AuthenticatedImage';
 
@@ -14,6 +15,7 @@ interface SeriesCardProps {
 }
 
 export function SeriesCard({ series, width, onPress }: SeriesCardProps) {
+  const { t } = useTranslation();
   const client = useKomgaClient();
   const imageHeight = Math.round(width * 1.48);
   const title = series.metadata?.title || series.name;
@@ -59,7 +61,10 @@ export function SeriesCard({ series, width, onPress }: SeriesCardProps) {
         {title}
       </Text>
       <Text style={styles.subtitle} numberOfLines={1}>
-        {series.booksCount} {series.booksCount === 1 ? 'kirja' : 'kirjaa'}
+        {t(
+          series.booksCount === 1 ? 'common.booksCountOne' : 'common.booksCountOther',
+          { count: series.booksCount }
+        )}
       </Text>
     </Pressable>
   );

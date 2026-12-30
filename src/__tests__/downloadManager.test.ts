@@ -177,12 +177,12 @@ describe('localFirst helpers', () => {
     expect(resolvePageImageSource(null, 'book-1', 2, downloaded)).toBeNull();
   });
 
-  test('formatBytes formats Finnish units cleanly', () => {
-    expect(formatBytes(0)).toBe('0 Mt');
-    expect(formatBytes(512)).toBe('512 t');
-    expect(formatBytes(2048)).toBe('2 kt');
-    expect(formatBytes(1024 * 1024 * 42.5)).toBe('42,5 Mt');
-    expect(formatBytes(1024 * 1024 * 1024 * 1.25)).toBe('1,25 Gt');
+  test('formatBytes formats English units by default', () => {
+    expect(formatBytes(0)).toBe('0 MB');
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2 KB');
+    expect(formatBytes(1024 * 1024 * 42.5)).toBe('42.5 MB');
+    expect(formatBytes(1024 * 1024 * 1024 * 1.25)).toBe('1.25 GB');
   });
 });
 
@@ -311,12 +311,12 @@ describe('DownloadManager', () => {
       formatDownloadError(
         new Error('Caused by: java.net.SocketException: Software caused connection abort')
       )
-    ).toContain('Yhteys katkesi');
+    ).toContain('Connection was interrupted');
     expect(
       formatDownloadError(
         new Error('java.net.UnknownHostException: Unable to resolve host "komga"')
       )
-    ).toContain('Palvelinta ei löytynyt');
+    ).toContain('Server not found');
 
     const fs = createFakeFs();
     const storage = createMemoryStorage();
@@ -342,7 +342,7 @@ describe('DownloadManager', () => {
     await manager.enqueueBook(makeBook('book-b'));
     await waitForStatus(manager, 'book-a', 'error');
     await waitForStatus(manager, 'book-b', 'error');
-    expect(manager.getBook('book-a')?.errorMessage).toContain('Palvelinta ei löytynyt');
+    expect(manager.getBook('book-a')?.errorMessage).toContain('Server not found');
 
     failAll = false;
     const retried = await manager.retryAllFailed();

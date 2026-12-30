@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import { encodeBase64 } from './base64';
 
 const STORAGE_KEY = 'sivu_auth_credentials_v1';
@@ -26,25 +27,23 @@ export type AuthCredentials =
 export function normalizeServerUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
-    throw new Error('Syötä Komga-palvelimen osoite.');
+    throw new Error(t('auth.enterServerUrl'));
   }
 
   let withScheme = trimmed;
   if (!/^https?:\/\//i.test(withScheme)) {
-    throw new Error(
-      'Palvelimen osoitteen täytyy alkaa http:// tai https:// (esim. https://komga.example.com).'
-    );
+    throw new Error(t('auth.invalidScheme'));
   }
 
   let parsed: URL;
   try {
     parsed = new URL(withScheme);
   } catch {
-    throw new Error('Palvelimen osoite ei ole kelvollinen URL.');
+    throw new Error(t('auth.invalidUrl'));
   }
 
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Vain http:// ja https:// -osoitteet ovat tuettuja.');
+    throw new Error(t('auth.unsupportedScheme'));
   }
 
   return withScheme.replace(/\/+$/, '');

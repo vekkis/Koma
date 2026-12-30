@@ -3,10 +3,12 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatBytes } from '@/downloads/localFirst';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { useUpdateStore } from '@/updater/updateStore';
 
 export function UpdateBanner({ horizontalPadding = 16 }: { horizontalPadding?: number }) {
+  const { t, language } = useTranslation();
   const status = useUpdateStore((s) => s.status);
   const updateInfo = useUpdateStore((s) => s.updateInfo);
   const progress = useUpdateStore((s) => s.progress);
@@ -29,19 +31,23 @@ export function UpdateBanner({ horizontalPadding = 16 }: { horizontalPadding?: n
         <Ionicons name="arrow-up-circle" size={22} color={colors.primaryLight} />
         <View style={styles.textCol}>
           <Text style={styles.title} numberOfLines={1}>
-            Uusi versio {updateInfo.latestTag} saatavilla
+            {t('updater.bannerTitle', { tag: updateInfo.latestTag })}
           </Text>
           {status === 'downloading' && progress ? (
             <Text style={styles.subtitle}>
-              {formatBytes(progress.bytesWritten)}
-              {progress.totalBytes > 0 ? ` / ${formatBytes(progress.totalBytes)}` : ''}
+              {formatBytes(progress.bytesWritten, language)}
+              {progress.totalBytes > 0
+                ? ` / ${formatBytes(progress.totalBytes, language)}`
+                : ''}
               {` • ${progress.percent}%`}
             </Text>
           ) : status === 'installing' ? (
-            <Text style={styles.subtitle}>Avataan asennusohjelmaa…</Text>
+            <Text style={styles.subtitle}>{t('updater.openingInstaller')}</Text>
           ) : updateInfo.apkSizeBytes > 0 ? (
             <Text style={styles.subtitle}>
-              APK-koko: {formatBytes(updateInfo.apkSizeBytes)}
+              {t('updater.apkSize', {
+                size: formatBytes(updateInfo.apkSizeBytes, language),
+              })}
             </Text>
           ) : null}
         </View>
@@ -52,7 +58,7 @@ export function UpdateBanner({ horizontalPadding = 16 }: { horizontalPadding?: n
               style={styles.updateBtn}
               onPress={() => void downloadAndInstall()}
             >
-              <Text style={styles.updateBtnText}>Päivitä</Text>
+              <Text style={styles.updateBtnText}>{t('updater.updateBtn')}</Text>
             </Pressable>
             <Pressable
               style={styles.dismissBtn}
@@ -64,7 +70,7 @@ export function UpdateBanner({ horizontalPadding = 16 }: { horizontalPadding?: n
           </View>
         ) : status === 'downloading' ? (
           <Pressable style={styles.cancelBtn} onPress={cancelDownload}>
-            <Text style={styles.cancelBtnText}>Peruuta</Text>
+            <Text style={styles.cancelBtnText}>{t('common.cancel')}</Text>
           </Pressable>
         ) : null}
       </View>

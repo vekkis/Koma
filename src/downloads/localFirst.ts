@@ -1,4 +1,10 @@
 import type { AuthenticatedImageSource, KomgaClient } from '@/api/komgaClient';
+import {
+  type AppLanguage,
+  DEFAULT_LANGUAGE,
+  getCurrentLanguage,
+  isSupportedLanguage,
+} from '@/i18n';
 import type { DownloadedBookRecord } from './types';
 
 export function isBookFullyDownloaded(
@@ -56,21 +62,38 @@ export function resolveBookCoverSource(
 }
 
 /**
- * Formats byte count in Finnish units (t, kt, Mt, Gt).
+ * Formats a byte count using locale-appropriate units (English B/KB/MB/GB by
+ * default, or Finnish t/kt/Mt/Gt when `language` is `'fi'`).
  */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 Mt';
+export function formatBytes(
+  bytes: number,
+  language: AppLanguage = getCurrentLanguage()
+): string {
+  const lang = isSupportedLanguage(language) ? language : DEFAULT_LANGUAGE;
+  const isFi = lang === 'fi';
+  const unitB = isFi ? 't' : 'B';
+  const unitKB = isFi ? 'kt' : 'KB';
+  const unitMB = isFi ? 'Mt' : 'MB';
+  const unitGB = isFi ? 'Gt' : 'GB';
+  const formatDecimal = (value: number, decimals: number) => {
+    const fixed = value.toFixed(decimals);
+    return isFi ? fixed.replace('.', ',') : fixed;
+  };
+
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return `0 ${unitMB}`;
+  }
   const kb = 1024;
   const mb = kb * 1024;
   const gb = mb * 1024;
   if (bytes >= gb) {
-    return `${(bytes / gb).toFixed(2).replace('.', ',')} Gt`;
+    return `${formatDecimal(bytes / gb, 2)} ${unitGB}`;
   }
   if (bytes >= mb) {
-    return `${(bytes / mb).toFixed(1).replace('.', ',')} Mt`;
+    return `${formatDecimal(bytes / mb, 1)} ${unitMB}`;
   }
   if (bytes >= kb) {
-    return `${Math.round(bytes / kb)} kt`;
+    return `${Math.round(bytes / kb)} ${unitKB}`;
   }
-  return `${bytes} t`;
+  return `${bytes} ${unitB}`;
 }

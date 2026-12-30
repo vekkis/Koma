@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 
 export function EmptyState({
@@ -36,25 +37,27 @@ export function ErrorView({
   message: string;
   onRetry?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.center}>
       <Ionicons name="alert-circle-outline" size={42} color={colors.danger} />
-      <Text style={styles.title}>Jokin meni pieleen</Text>
+      <Text style={styles.title}>{t('common.somethingWentWrong')}</Text>
       <Text style={styles.message}>{message}</Text>
       {onRetry ? (
         <Pressable style={styles.retryButton} onPress={onRetry}>
-          <Text style={styles.retryText}>Yritä uudelleen</Text>
+          <Text style={styles.retryText}>{t('common.retry')}</Text>
         </Pressable>
       ) : null}
     </View>
   );
 }
 
-export function LoadingView({ label = 'Ladataan…' }: { label?: string }) {
+export function LoadingView({ label }: { label?: string }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.center}>
       <ActivityIndicator size="large" color={colors.primaryLight} />
-      <Text style={styles.message}>{label}</Text>
+      <Text style={styles.message}>{label ?? t('common.loading')}</Text>
     </View>
   );
 }

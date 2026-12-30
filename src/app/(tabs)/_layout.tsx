@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/AppLogo';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { type TranslationKey, useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getTabBarMetrics } from '@/theme/safeArea';
 
@@ -18,7 +19,13 @@ interface NavItem {
     | '/(tabs)/collections'
     | '/(tabs)/search'
     | '/(tabs)/settings';
-  label: string;
+  labelKey:
+    | 'nav.home'
+    | 'nav.libraries'
+    | 'nav.downloads'
+    | 'nav.collections'
+    | 'nav.search'
+    | 'nav.settings';
   icon: keyof typeof Ionicons.glyphMap;
   activeIcon: keyof typeof Ionicons.glyphMap;
   match: (pathname: string) => boolean;
@@ -28,7 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'index',
     href: '/(tabs)',
-    label: 'Etusivu',
+    labelKey: 'nav.home',
     icon: 'home-outline',
     activeIcon: 'home',
     match: (p) => p === '/' || p === '/index',
@@ -36,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'libraries',
     href: '/(tabs)/libraries',
-    label: 'Kirjastot',
+    labelKey: 'nav.libraries',
     icon: 'library-outline',
     activeIcon: 'library',
     match: (p) => p.startsWith('/libraries'),
@@ -44,7 +51,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'downloads',
     href: '/(tabs)/downloads',
-    label: 'Ladatut',
+    labelKey: 'nav.downloads',
     icon: 'cloud-download-outline',
     activeIcon: 'cloud-download',
     match: (p) => p.startsWith('/downloads'),
@@ -52,7 +59,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'collections',
     href: '/(tabs)/collections',
-    label: 'Kokoelmat',
+    labelKey: 'nav.collections',
     icon: 'albums-outline',
     activeIcon: 'albums',
     match: (p) => p.startsWith('/collections'),
@@ -60,7 +67,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'search',
     href: '/(tabs)/search',
-    label: 'Haku',
+    labelKey: 'nav.search',
     icon: 'search-outline',
     activeIcon: 'search',
     match: (p) => p.startsWith('/search'),
@@ -68,7 +75,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     name: 'settings',
     href: '/(tabs)/settings',
-    label: 'Asetukset',
+    labelKey: 'nav.settings',
     icon: 'settings-outline',
     activeIcon: 'settings',
     match: (p) => p.startsWith('/settings'),
@@ -76,6 +83,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 function TabletNavRail() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const router = useRouter();
@@ -114,7 +122,7 @@ function TabletNavRail() {
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}
               >
-                {item.label}
+                {t(item.labelKey as TranslationKey)}
               </Text>
             </Pressable>
           );
@@ -125,6 +133,7 @@ function TabletNavRail() {
 }
 
 export default function TabsLayout() {
+  const { t } = useTranslation();
   const { isTablet } = useResponsiveLayout();
   const insets = useSafeAreaInsets();
   const tabBarMetrics = getTabBarMetrics(insets);
@@ -149,7 +158,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Etusivu',
+          title: t('nav.home'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={typeof color === 'string' ? color : colors.primaryLight} />
           ),
@@ -158,7 +167,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="libraries"
         options={{
-          title: 'Kirjastot',
+          title: t('nav.libraries'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'library' : 'library-outline'}
@@ -171,7 +180,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="downloads"
         options={{
-          title: 'Ladatut',
+          title: t('nav.downloads'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'cloud-download' : 'cloud-download-outline'}
@@ -184,7 +193,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="collections"
         options={{
-          title: 'Kokoelmat',
+          title: t('nav.collections'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'albums' : 'albums-outline'}
@@ -197,7 +206,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: 'Haku',
+          title: t('nav.search'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'search' : 'search-outline'}
@@ -210,7 +219,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="settings"
         options={{
-          title: 'Asetukset',
+          title: t('nav.settings'),
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'settings' : 'settings-outline'}

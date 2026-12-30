@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { t } from '@/i18n';
 import {
   type AppUpdateInfo,
   checkForAppUpdate,
@@ -83,9 +84,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
         set({ status: 'idle' });
       } else {
         const message =
-          err instanceof Error
-            ? err.message
-            : 'Päivitysten tarkistus epäonnistui.';
+          err instanceof Error ? err.message : t('updater.checkFailed');
         set({
           status: 'error',
           errorMessage: message,
@@ -130,7 +129,7 @@ export const useUpdateStore = create<UpdateStoreState>((set, get) => ({
         const message =
           err instanceof Error
             ? err.message
-            : 'Päivityksen lataus tai asennus epäonnistui.';
+            : t('updater.downloadInstallFailed');
         set({ status: 'error', progress: null, errorMessage: message });
       }
     } finally {

@@ -335,6 +335,7 @@ import SettingsScreen from '@/app/(tabs)/settings';
 import LoginScreen from '@/app/login';
 import ReaderScreen from '@/app/reader/[bookId]';
 import { useDownloadStore } from '@/downloads/downloadManager';
+import { setI18nLanguage } from '@/i18n';
 import { useSettingsStore } from '@/store/settingsStore';
 
 const mockedStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
@@ -344,9 +345,9 @@ function makeBook(id: string, number: number, pagesCount = 10): BookDto {
   return {
     id,
     seriesId: 'series-1',
-    seriesTitle: 'Testisarja',
+    seriesTitle: 'Test Series',
     libraryId: 'lib-1',
-    name: `Osa ${number}`,
+    name: `Vol. ${number}`,
     url: `/books/${id}`,
     number,
     created: '2026-01-01T00:00:00Z',
@@ -361,7 +362,7 @@ function makeBook(id: string, number: number, pagesCount = 10): BookDto {
       comment: '',
     },
     metadata: {
-      title: `Kirja ${number}`,
+      title: `Book ${number}`,
       summary: '',
       number: String(number),
       numberSort: number,
@@ -514,6 +515,7 @@ function collectText(node: React.ReactNode, out: string[] = []): string[] {
 
 describe('Black-box acceptance checklist (R1-R3)', () => {
   afterEach(() => {
+    setI18nLanguage('en');
     while (activeUnmounts.length > 0) {
       activeUnmounts.pop()?.();
     }
@@ -521,6 +523,7 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    setI18nLanguage('en');
     mockWindowDims = { width: 920, height: 420, scale: 2, fontScale: 1 };
     mockSafeAreaInsets.mockReturnValue({
       top: 28,
@@ -542,6 +545,7 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
     });
 
     useSettingsStore.setState({
+      language: 'en',
       defaultDirection: 'LTR',
       spreadMode: 'auto',
       separateCover: true,
@@ -568,7 +572,7 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
       data: {
         id: 'series-1',
         libraryId: 'lib-1',
-        name: 'Testisarja',
+        name: 'Test Series',
         url: '/series/series-1',
         created: '2026-01-01T00:00:00Z',
         lastModified: '2026-01-01T00:00:00Z',
@@ -579,13 +583,13 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
         booksInProgressCount: 0,
         metadata: {
           status: 'ONGOING',
-          title: 'Testisarja',
-          titleSort: 'Testisarja',
+          title: 'Test Series',
+          titleSort: 'Test Series',
           summary: '',
           readingDirection: 'LEFT_TO_RIGHT',
           publisher: '',
           ageRating: null,
-          language: 'fi',
+          language: 'en',
           genres: [],
           tags: [],
           totalBookCount: 1,
@@ -707,21 +711,21 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
     });
   });
 
-  test('R3 & Finnish UI: SettingsScreen renders Finnish "Jatkuva vieritys" option, persists toggle, and contains no English reader-feature strings', () => {
+  test('R3 & English default UI: SettingsScreen renders English "Continuous scrolling" option, persists toggle, and contains no Finnish strings', () => {
     const mounted = mountComponent(() => SettingsScreen());
     const texts = collectText(mounted.tree());
 
-    expect(texts).toContain('Jatkuva vieritys');
+    expect(texts).toContain('Continuous scrolling');
     expect(texts).toContain(
-      'Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan'
+      'Scroll smoothly through pages and continue seamlessly into the next book'
     );
 
     const joined = texts.join('\n');
     expect(joined).not.toMatch(
-      /Continuous scrolling|Next book|End of series|End of readlist|Retry/i
+      /Jatkuva vieritys|Seuraava kirja|Sarjan loppu|Lukulistan loppu|Yritä uudelleen/i
     );
 
-    // Second Switch on SettingsScreen is Jatkuva vieritys (after separateCover)
+    // Second Switch on SettingsScreen is Continuous scrolling (after separateCover)
     const switches = collectElements(
       mounted.tree(),
       (el) => el.type === Switch
@@ -737,5 +741,23 @@ describe('Black-box acceptance checklist (R1-R3)', () => {
       mockedStorage.setItem.mock.calls.at(-1)?.[1] ?? '{}'
     );
     expect(persisted.state.continuousScroll).toBe(true);
+  });
+
+  test('R3 & i18n switching: SettingsScreen renders Finnish "Jatkuva vieritys" when language is switched to fi', () => {
+    const mounted = mountComponent(() => SettingsScreen());
+    expect(collectText(mounted.tree())).toContain('Continuous scrolling');
+
+    useSettingsStore.getState().setLanguage('fi');
+    mounted.rerender();
+
+    const fiTexts = collectText(mounted.tree());
+    expect(fiTexts).toContain('Jatkuva vieritys');
+    expect(fiTexts).toContain(
+      'Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan'
+    );
+
+    useSettingsStore.getState().setLanguage('en');
+    mounted.rerender();
+    expect(collectText(mounted.tree())).toContain('Continuous scrolling');
   });
 });

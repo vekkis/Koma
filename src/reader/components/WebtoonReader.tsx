@@ -29,6 +29,7 @@ import type { KomgaClient } from '@/api/komgaClient';
 import type { PageDto } from '@/api/types';
 import { resolvePageImageSource } from '@/downloads/localFirst';
 import type { DownloadedBookRecord } from '@/downloads/types';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 
 export interface WebtoonReaderHandle {
@@ -73,6 +74,7 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
   downloadedBook?: DownloadedBookRecord | null;
   onTap: (x: number, y: number) => void;
 }) {
+  const { t } = useTranslation();
   const localUri = downloadedBook?.pageUris?.[page.number] ?? null;
   const isLocal = Boolean(localUri);
   const [loading, setLoading] = useState(!isLocal);
@@ -110,7 +112,7 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
               { color: isDarkTheme ? colors.textSecondary : '#374151' },
             ]}
           >
-            Sivua {page.number} ei voitu ladata
+            {t('reader.pageLoadError', { page: page.number })}
           </Text>
           <Pressable
             style={styles.retryBtn}
@@ -121,7 +123,7 @@ const WebtoonPageRow = memo(function WebtoonPageRow({
               setRetrySeed((s) => s + 1);
             }}
           >
-            <Text style={styles.retryBtnText}>Yritä uudelleen</Text>
+            <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -177,6 +179,7 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
     },
     ref
   ) {
+    const { language } = useTranslation();
     const containerRef = useRef<React.ComponentRef<typeof View>>(null);
     const containerOriginRef = useRef({ x: 0, y: 0 });
     const listRef = useRef<FlatList<PageDto>>(null);
@@ -317,7 +320,7 @@ export const WebtoonReader = forwardRef<WebtoonReaderHandle, WebtoonReaderProps>
           ref={listRef}
           style={{ width, height }}
           data={pages}
-          extraData={`${width}x${height}-${isDarkTheme}`}
+          extraData={`${width}x${height}-${isDarkTheme}-${language}`}
           keyExtractor={(item) => `${bookId}-webtoon-${item.number}`}
           showsVerticalScrollIndicator={false}
           initialScrollIndex={initialIndex}

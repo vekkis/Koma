@@ -209,6 +209,7 @@ jest.mock('react-native', () => ({
 }));
 
 import type { PageDto } from '@/api/types';
+import { setI18nLanguage } from '@/i18n';
 import { BookPageTurnReader } from '@/reader/components/BookPageTurnReader';
 import type { PagedReaderHandle } from '@/reader/components/PagedReader';
 import { ReaderSettingsSheetContent } from '@/reader/components/ReaderSettingsSheet';
@@ -321,7 +322,9 @@ function findAll(
 describe('settingsStore pageTurnAnimation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setI18nLanguage('en');
     useSettingsStore.setState({
+      language: 'en',
       defaultDirection: 'LTR',
       spreadMode: 'auto',
       separateCover: true,
@@ -339,7 +342,7 @@ describe('settingsStore pageTurnAnimation', () => {
     });
   });
 
-  test('defaults to slide (Perinteinen) and persists changes', () => {
+  test('defaults to slide (Classic) and persists changes', () => {
     expect(useSettingsStore.getState().pageTurnAnimation).toBe('slide');
     useSettingsStore.getState().setDefaults({ pageTurnAnimation: 'book' });
     expect(useSettingsStore.getState().pageTurnAnimation).toBe('book');
@@ -631,7 +634,11 @@ describe('BookPageTurnReader', () => {
 });
 
 describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {
-  test('renders Finnish animation options in paged mode and updates series scope', () => {
+  beforeEach(() => {
+    setI18nLanguage('en');
+  });
+
+  test('renders English animation options in paged mode and updates series scope', () => {
     const onUpdateSeries = jest.fn();
     const onUpdateGlobal = jest.fn();
     const mounted = mount(
@@ -661,17 +668,17 @@ describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {
     );
 
     const texts = collectText(mounted.tree());
-    expect(texts).toContain('Sivunkääntöanimaatio');
-    expect(texts).toContain('Perinteinen');
-    expect(texts).toContain('Kirja (3D)');
-    expect(texts).toContain('Liuku päältä');
-    expect(texts).toContain('Ei animaatiota');
+    expect(texts).toContain('Page turn animation');
+    expect(texts).toContain('Classic');
+    expect(texts).toContain('Book (3D)');
+    expect(texts).toContain('Cover slide');
+    expect(texts).toContain('None');
 
     const bookBtn = findAll(
       mounted.tree(),
       (el) =>
         el.type === 'Pressable' &&
-        collectText(el.props.children).includes('Kirja (3D)')
+        collectText(el.props.children).includes('Book (3D)')
     )[0];
     expect(bookBtn).toBeDefined();
     (bookBtn.props.onPress as () => void)();
@@ -707,7 +714,7 @@ describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {
         onUpdateGlobal: jest.fn(),
       }
     );
-    expect(collectText(webtoon.tree())).not.toContain('Sivunkääntöanimaatio');
+    expect(collectText(webtoon.tree())).not.toContain('Page turn animation');
     webtoon.unmount();
 
     const continuous = mount(
@@ -735,7 +742,7 @@ describe('ReaderSettingsSheetContent pageTurnAnimation controls', () => {
         onUpdateGlobal: jest.fn(),
       }
     );
-    expect(collectText(continuous.tree())).not.toContain('Sivunkääntöanimaatio');
+    expect(collectText(continuous.tree())).not.toContain('Page turn animation');
     continuous.unmount();
   });
 });

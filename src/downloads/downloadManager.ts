@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 import type { KomgaClient } from '@/api/komgaClient';
 import type { BookDto, ReadingDirection } from '@/api/types';
+import { t } from '@/i18n';
 import { type DownloadFsAdapter, expoDownloadFsAdapter } from './fsAdapter';
 import type { DownloadedBookRecord, DownloadSnapshot } from './types';
 
@@ -33,18 +34,18 @@ export function formatDownloadError(err: unknown): string {
       raw
     )
   ) {
-    return 'Yhteys katkesi kesken latauksen (esim. näytön sammuessa). Jo ladatut sivut säilyvät.';
+    return t('downloadError.interrupted');
   }
   if (/UnknownHostException|Unable to resolve host|ENOTFOUND/i.test(raw)) {
-    return 'Palvelinta ei löytynyt. Tarkista Wi-Fi- tai VPN-yhteys.';
+    return t('downloadError.hostNotFound');
   }
   if (/timeout|timed out|AbortError/i.test(raw)) {
-    return 'Yhteys palvelimeen aikakatkaistiin. Yritä uudelleen.';
+    return t('downloadError.timeout');
   }
   if (raw.includes('401') || raw.includes('403')) {
-    return 'Kirjautuminen ei kelpaa (401/403). Tarkista tili asetuksista.';
+    return t('downloadError.unauthorized');
   }
-  return raw || 'Lataus epäonnistui. Tarkista verkkoyhteys.';
+  return raw || t('downloadError.failed');
 }
 
 function isNonRetryableError(err: unknown): boolean {
@@ -241,7 +242,7 @@ export class DownloadManager {
           for (const rec of Object.values(this.books)) {
             if (rec.status === 'downloading' || rec.status === 'queued') {
               rec.status = 'error';
-              rec.errorMessage = 'Lataus keskeytyi. Jatka painamalla.';
+              rec.errorMessage = t('downloadError.interruptedResume');
             }
           }
         }
@@ -449,7 +450,7 @@ export class DownloadManager {
   ): Promise<void> {
     const client = this.getClient();
     if (!client) {
-      throw new Error('Ei yhteyttä Komga-palvelimeen (kirjaudu ensin sisään).');
+      throw new Error(t('downloadError.noClient'));
     }
 
     const { bookId } = record;
@@ -469,7 +470,7 @@ export class DownloadManager {
     }
 
     if (pages.length === 0) {
-      throw new Error('Kirjasta ei löytynyt ladattavia sivuja.');
+      throw new Error(t('downloadError.noPages'));
     }
 
     // 2. Download cover thumbnail (best-effort)

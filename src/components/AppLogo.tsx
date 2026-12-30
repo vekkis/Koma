@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import React from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 
 const APP_ICON_SOURCE = require('../../assets/icon.png');
@@ -20,6 +21,7 @@ export interface AppLogoProps {
  * identity matches the home-screen launcher icon across Android, iOS, and web.
  */
 export function AppLogo({ size = 48, borderRadius, style }: AppLogoProps) {
+  const { t } = useTranslation();
   const radius = borderRadius ?? Math.round(size * 0.27);
 
   return (
@@ -39,7 +41,7 @@ export function AppLogo({ size = 48, borderRadius, style }: AppLogoProps) {
         style={styles.image}
         contentFit="cover"
         transition={0}
-        accessibilityLabel="sivu-logo"
+        accessibilityLabel={t('common.logoAccessibilityLabel')}
       />
     </View>
   );

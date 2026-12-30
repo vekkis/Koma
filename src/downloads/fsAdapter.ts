@@ -1,6 +1,8 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
+
 export interface DownloadFsAdapter {
   isSupported(): boolean;
   ensureBookDir(bookId: string): Promise<string>;
@@ -73,7 +75,7 @@ export const expoDownloadFsAdapter: DownloadFsAdapter = {
           ? downloaded.size
           : 0;
       if (size <= 0) {
-        throw new Error('Ladattu tiedosto oli tyhjä.');
+        throw new Error(t('downloadError.emptyFile'));
       }
       if (destFile.exists) {
         destFile.delete();

@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +10,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/auth/authStore';
 import { LoadingView } from '@/components/StateViews';
 import { downloadManager } from '@/downloads/downloadService';
+import { useTranslation } from '@/i18n';
+import { useSettingsStore } from '@/store/settingsStore';
 import { progressSyncManager, queryClient } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
 import { useUpdateStore } from '@/updater/updateStore';
@@ -20,6 +22,24 @@ function AppShell() {
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const credentials = useAuthStore((state) => state.credentials);
   const hydrate = useAuthStore((state) => state.hydrate);
+  useSettingsStore((state) => state.language);
+  const [settingsHydrated, setSettingsHydrated] = useState<boolean>(() =>
+    useSettingsStore.persist.hasHydrated()
+  );
+  const { t } = useTranslation();
+
+  useEffect(() => {
+    if (useSettingsStore.persist.hasHydrated()) {
+      setSettingsHydrated(true);
+      return;
+    }
+    const unsub = useSettingsStore.persist.onFinishHydration(() => {
+      setSettingsHydrated(true);
+    });
+    return unsub;
+  }, []);
+
+  const isReady = isHydrated && settingsHydrated;
 
   // Hydrate auth credentials, offline sync queue, and local downloads on launch
   useEffect(() => {
@@ -79,17 +99,17 @@ function AppShell() {
 
   // Auth gate redirect
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isReady) return;
     const inLogin = segments[0] === 'login';
     if (!credentials && !inLogin) {
       router.replace('/login');
     } else if (credentials && inLogin) {
       router.replace('/(tabs)');
     }
-  }, [isHydrated, credentials, segments, router]);
+  }, [isReady, credentials, segments, router]);
 
-  if (!isHydrated) {
-    return <LoadingView label="Käynnistetään sivua…" />;
+  if (!isReady) {
+    return <LoadingView label={t('app.starting')} />;
   }
 
   return (
@@ -106,15 +126,21 @@ function AppShell() {
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen
         name="series/[seriesId]"
-        options={{ title: 'Sarja', headerBackTitle: 'Takaisin' }}
+        options={{ title: t('nav.series'), headerBackTitle: t('common.back') }}
       />
       <Stack.Screen
         name="collection/[collectionId]"
-        options={{ title: 'Kokoelma', headerBackTitle: 'Takaisin' }}
+        options={{
+          title: t('nav.collection'),
+          headerBackTitle: t('common.back'),
+        }}
       />
       <Stack.Screen
         name="readlist/[readlistId]"
-        options={{ title: 'Lukulista', headerBackTitle: 'Takaisin' }}
+        options={{
+          title: t('nav.readlist'),
+          headerBackTitle: t('common.back'),
+        }}
       />
       <Stack.Screen
         name="reader/[bookId]"

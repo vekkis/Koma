@@ -32,6 +32,7 @@ import {
   useSeriesBooks,
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import {
   clampAutoDownloadCount,
   mapKomgaDirection,
@@ -58,6 +59,7 @@ function pickResumeBook(books: BookDto[]): BookDto | null {
 }
 
 export default function SeriesDetailScreen() {
+  const { t } = useTranslation();
   const { seriesId } = useLocalSearchParams<{ seriesId: string }>();
   const router = useRouter();
   const client = useKomgaClient();
@@ -146,8 +148,10 @@ export default function SeriesDetailScreen() {
       await invalidateReadProgressQueries(queryClient);
     } catch (err) {
       Alert.alert(
-        'Lukuaseman päivitys epäonnistui',
-        err instanceof Error ? err.message : 'Tarkista yhteys Komga-palvelimeen.'
+        t('series.readToggleErrorTitle'),
+        err instanceof Error
+          ? err.message
+          : t('series.readToggleErrorFallback')
       );
     } finally {
       setBusyBookIds((prev) => {
@@ -173,8 +177,11 @@ export default function SeriesDetailScreen() {
       exitSelectionMode();
       if (result.failed > 0) {
         Alert.alert(
-          'Osittainen päivitys',
-          `${result.succeeded} kirjaa päivitettiin, ${result.failed} epäonnistui.`
+          t('series.partialUpdateTitle'),
+          t('series.partialUpdateMessage', {
+            succeeded: result.succeeded,
+            failed: result.failed,
+          })
         );
       }
     } finally {
@@ -216,8 +223,8 @@ export default function SeriesDetailScreen() {
   const handleDownloadNextUnread = async () => {
     if (Platform.OS === 'web') {
       Alert.alert(
-        'Offline-lataus',
-        'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+        t('common.offlineDownloadsUnsupportedTitle'),
+        t('common.offlineDownloadsUnsupportedShort')
       );
       return;
     }
@@ -229,9 +236,13 @@ export default function SeriesDetailScreen() {
       downloadManager,
     });
     if (added > 0) {
-      setBatchMessage(`Lisättiin ${added} kirjaa latausjonoon.`);
+      setBatchMessage(
+        added === 1
+          ? t('series.batchAddedOne', { count: added })
+          : t('series.batchAddedOther', { count: added })
+      );
     } else {
-      setBatchMessage('Kaikki seuraavat lukemattomat kirjat on jo ladattu.');
+      setBatchMessage(t('series.batchAllDownloaded'));
     }
     setTimeout(() => setBatchMessage(null), 4000);
   };
@@ -246,20 +257,20 @@ export default function SeriesDetailScreen() {
   const handleDownloadSeries = () => {
     if (Platform.OS === 'web') {
       Alert.alert(
-        'Offline-lataus',
-        'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+        t('common.offlineDownloadsUnsupportedTitle'),
+        t('common.offlineDownloadsUnsupportedShort')
       );
       return;
     }
     if (!series) return;
     if (allSeriesDownloaded) {
       Alert.alert(
-        'Poista ladatut kirjat',
-        `Haluatko poistaa kaikki ${books.length} ladattua kirjaa tästä sarjasta?`,
+        t('series.deleteDownloadedTitle'),
+        t('series.deleteDownloadedMessage', { count: books.length }),
         [
-          { text: 'Peruuta', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Poista',
+            text: t('common.delete'),
             style: 'destructive',
             onPress: () => void downloadManager.deleteSeries(series.id),
           },
@@ -291,13 +302,13 @@ export default function SeriesDetailScreen() {
   };
 
   if (seriesQuery.isLoading || booksQuery.isLoading) {
-    return <LoadingView label="Ladataan sarjaa…" />;
+    return <LoadingView label={t('series.loading')} />;
   }
 
   if (seriesQuery.isError || !series) {
     return (
       <ErrorView
-        message="Sarjan tietoja ei voitu ladata."
+        message={t('series.error')}
         onRetry={() => {
           void seriesQuery.refetch();
           void booksQuery.refetch();
@@ -310,12 +321,18 @@ export default function SeriesDetailScreen() {
   const mappedDir = mapKomgaDirection(series.metadata?.readingDirection);
   const dirLabel =
     mappedDir === 'RTL'
-      ? 'Manga (RTL)'
+      ? t('series.dirRtl')
       : mappedDir === 'WEBTOON'
-        ? 'Webtoon'
+        ? t('series.dirWebtoon')
         : mappedDir === 'LTR'
-          ? 'Länsimainen (LTR)'
+          ? t('series.dirLtr')
           : null;
+  const autoDefaultValue =
+    globalAutoCount > 0
+      ? globalAutoCount === 1
+        ? t('common.booksCountOne', { count: 1 })
+        : t('common.booksCountOther', { count: globalAutoCount })
+      : t('common.off').toLowerCase();
 
   return (
     <View style={styles.container}>
@@ -354,7 +371,15 @@ export default function SeriesDetailScreen() {
               <View style={styles.metaCol}>
                 <Text style={styles.title}>{title}</Text>
                 <Text style={styles.stats}>
-                  {series.booksCount} kirjaa • {series.booksReadCount} luettu
+                  {series.booksCount === 1
+                    ? t('series.statsOne', {
+                        total: series.booksCount,
+                        read: series.booksReadCount,
+                      })
+                    : t('series.statsOther', {
+                        total: series.booksCount,
+                        read: series.booksReadCount,
+                      })}
                 </Text>
                 {dirLabel ? (
                   <View style={styles.dirChip}>
@@ -385,8 +410,10 @@ export default function SeriesDetailScreen() {
                   <Ionicons name="book-outline" size={18} color={colors.textOnPrimary} />
                   <Text style={styles.primaryBtnText}>
                     {resumeBook.readProgress && !resumeBook.readProgress.completed
-                      ? `Jatka: s. ${resumeBook.readProgress.page}`
-                      : 'Aloita lukeminen'}
+                      ? t('series.resumePage', {
+                          page: resumeBook.readProgress.page,
+                        })
+                      : t('series.startReading')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -417,7 +444,7 @@ export default function SeriesDetailScreen() {
             {Platform.OS !== 'web' ? (
               <View style={styles.autoCard}>
                 <Text style={styles.autoCardTitle}>
-                  Lataa seuraavat lukemattomat
+                  {t('series.downloadNextTitle')}
                 </Text>
 
                 <View style={styles.autoRow}>
@@ -468,7 +495,7 @@ export default function SeriesDetailScreen() {
                       color={colors.primaryLight}
                     />
                     <Text style={styles.batchDownloadBtnText}>
-                      Lataa seuraavat {batchCount}
+                      {t('series.downloadNextButton', { count: batchCount })}
                     </Text>
                   </Pressable>
                 </View>
@@ -483,10 +510,14 @@ export default function SeriesDetailScreen() {
                   <View style={styles.autoOverrideText}>
                     <Text style={styles.autoOverrideLabel}>
                       {seriesOverrideCount === undefined
-                        ? `Automaattinen lataus: Oletus (${globalAutoCount > 0 ? `${globalAutoCount} kirjaa` : 'pois'})`
+                        ? t('series.autoDownloadDefault', {
+                            value: autoDefaultValue,
+                          })
                         : seriesOverrideCount === 0
-                          ? 'Automaattinen lataus: Pois tästä sarjasta'
-                          : `Automaattinen lataus: Pidä ${seriesOverrideCount} seuraavaa ladattuna`}
+                          ? t('series.autoDownloadOffSeries')
+                          : t('series.autoDownloadKeepNext', {
+                              count: seriesOverrideCount,
+                            })}
                     </Text>
                   </View>
                   <View style={styles.stepperControls}>
@@ -527,14 +558,18 @@ export default function SeriesDetailScreen() {
                     style={styles.resetChip}
                     onPress={() => applySeriesAutoCount(undefined)}
                   >
-                    <Text style={styles.resetChipText}>Palauta oletus</Text>
+                    <Text style={styles.resetChipText}>
+                      {t('series.resetDefault')}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
             ) : null}
 
             <View style={styles.listHeaderRow}>
-              <Text style={styles.listHeading}>Kirjat ({books.length})</Text>
+              <Text style={styles.listHeading}>
+                {t('series.booksHeading', { count: books.length })}
+              </Text>
               {books.length > 0 ? (
                 <View style={styles.listHeaderActions}>
                   {selectionMode ? (
@@ -544,14 +579,16 @@ export default function SeriesDetailScreen() {
                         onPress={toggleSelectAll}
                       >
                         <Text style={styles.selectChipText}>
-                          {allSelected ? 'Poista valinnat' : 'Valitse kaikki'}
+                          {allSelected
+                            ? t('common.deselectAll')
+                            : t('common.selectAll')}
                         </Text>
                       </Pressable>
                       <Pressable
                         style={styles.selectChip}
                         onPress={exitSelectionMode}
                       >
-                        <Text style={styles.selectChipText}>Valmis</Text>
+                        <Text style={styles.selectChipText}>{t('common.done')}</Text>
                       </Pressable>
                     </>
                   ) : (
@@ -564,7 +601,7 @@ export default function SeriesDetailScreen() {
                         size={14}
                         color={colors.primaryLight}
                       />
-                      <Text style={styles.selectChipText}>Valitse</Text>
+                      <Text style={styles.selectChipText}>{t('common.select')}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -579,6 +616,10 @@ export default function SeriesDetailScreen() {
           const pct = completed ? 100 : Math.round(Math.min(1, page / pages) * 100);
           const isSelected = Boolean(selectedIds[item.id]);
           const isBusy = Boolean(busyBookIds[item.id]);
+          const pagesText =
+            pages === 1
+              ? t('common.pagesCountOne', { count: 1 })
+              : t('common.pagesCountOther', { count: pages });
           return (
             <Pressable
               style={[styles.bookRow, isSelected && styles.bookRowSelected]}
@@ -613,12 +654,12 @@ export default function SeriesDetailScreen() {
                   {item.metadata?.title || item.name}
                 </Text>
                 <Text style={styles.bookSub}>
-                  {pages} sivua
+                  {pagesText}
                   {completed
-                    ? ' • Luettu'
+                    ? ` • ${t('common.read')}`
                     : page > 0
-                      ? ` • s. ${page}/${pages}`
-                      : ' • Lukematta'}
+                      ? ` • ${t('common.pageProgress', { current: page, total: pages })}`
+                      : ` • ${t('common.unread')}`}
                 </Text>
                 {pct > 0 ? (
                   <View style={styles.progressTrack}>
@@ -646,7 +687,7 @@ export default function SeriesDetailScreen() {
                     disabled={isBusy}
                     hitSlop={8}
                     accessibilityLabel={
-                      completed ? 'Merkitse lukemattomaksi' : 'Merkitse luetuksi'
+                      completed ? t('common.markUnread') : t('common.markRead')
                     }
                   >
                     {isBusy ? (
@@ -681,7 +722,9 @@ export default function SeriesDetailScreen() {
             },
           ]}
         >
-          <Text style={styles.selectionCount}>{selectedCount} valittu</Text>
+          <Text style={styles.selectionCount}>
+            {t('common.selectedCount', { count: selectedCount })}
+          </Text>
           <View style={styles.selectionActions}>
             <Pressable
               style={[
@@ -700,7 +743,9 @@ export default function SeriesDetailScreen() {
                     size={16}
                     color={colors.textOnPrimary}
                   />
-                  <Text style={styles.selectionPrimaryText}>Merkitse luetuksi</Text>
+                  <Text style={styles.selectionPrimaryText}>
+                    {t('common.markRead')}
+                  </Text>
                 </>
               )}
             </Pressable>
@@ -717,7 +762,9 @@ export default function SeriesDetailScreen() {
                 size={16}
                 color={colors.textSecondary}
               />
-              <Text style={styles.selectionSecondaryText}>Lukemattomaksi</Text>
+              <Text style={styles.selectionSecondaryText}>
+                {t('common.markUnreadShort')}
+              </Text>
             </Pressable>
           </View>
         </View>

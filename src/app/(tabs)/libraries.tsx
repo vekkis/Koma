@@ -21,6 +21,7 @@ import {
 } from '@/components/StateViews';
 import { useInfiniteSeries, useLibraries } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import {
   getAdjustedGridCardWidth,
@@ -34,20 +35,8 @@ type SortOption =
   | 'lastModified,desc'
   | 'created,desc';
 
-const READ_FILTERS: FilterChipOption<ReadFilter>[] = [
-  { value: 'ALL', label: 'Kaikki' },
-  { value: 'IN_PROGRESS', label: 'Kesken' },
-  { value: 'UNREAD', label: 'Lukematta' },
-  { value: 'READ', label: 'Luettu' },
-];
-
-const SORT_OPTIONS: FilterChipOption<SortOption>[] = [
-  { value: 'metadata.titleSort,asc', label: 'Nimi A–Ö' },
-  { value: 'lastModified,desc', label: 'Päivitetty' },
-  { value: 'created,desc', label: 'Lisätty' },
-];
-
 export default function LibrariesScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isTablet, gridColumns, horizontalPadding, gridGap, cardWidth } =
@@ -67,14 +56,33 @@ export default function LibrariesScreen() {
   const [readFilter, setReadFilter] = useState<ReadFilter>('ALL');
   const [sort, setSort] = useState<SortOption>('metadata.titleSort,asc');
 
+  const readFilters = useMemo<FilterChipOption<ReadFilter>[]>(
+    () => [
+      { value: 'ALL', label: t('common.all') },
+      { value: 'IN_PROGRESS', label: t('common.inProgress') },
+      { value: 'UNREAD', label: t('common.unread') },
+      { value: 'READ', label: t('common.read') },
+    ],
+    [t]
+  );
+
+  const sortOptions = useMemo<FilterChipOption<SortOption>[]>(
+    () => [
+      { value: 'metadata.titleSort,asc', label: t('libraries.sortTitleAsc') },
+      { value: 'lastModified,desc', label: t('libraries.sortUpdatedDesc') },
+      { value: 'created,desc', label: t('libraries.sortAddedDesc') },
+    ],
+    [t]
+  );
+
   const librariesQuery = useLibraries();
   const libraryOptions = useMemo<FilterChipOption<string>[]>(() => {
     const libs = librariesQuery.data ?? [];
     return [
-      { value: 'ALL', label: 'Kaikki kirjastot' },
+      { value: 'ALL', label: t('libraries.allLibraries') },
       ...libs.map((l) => ({ value: l.id, label: l.name })),
     ];
-  }, [librariesQuery.data]);
+  }, [librariesQuery.data, t]);
 
   const seriesQuery = useInfiniteSeries({
     libraryId: selectedLibrary === 'ALL' ? undefined : selectedLibrary,
@@ -91,7 +99,7 @@ export default function LibrariesScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, safeHorizontal]}>
-        <Text style={styles.heading}>Kirjastot</Text>
+        <Text style={styles.heading}>{t('libraries.heading')}</Text>
       </View>
 
       <View
@@ -112,13 +120,13 @@ export default function LibrariesScreen() {
           />
         ) : null}
         <FilterChipRow
-          options={READ_FILTERS}
+          options={readFilters}
           selected={readFilter}
           onSelect={setReadFilter}
           horizontalPadding={horizontalPadding}
         />
         <FilterChipRow
-          options={SORT_OPTIONS}
+          options={sortOptions}
           selected={sort}
           onSelect={setSort}
           horizontalPadding={horizontalPadding}
@@ -126,21 +134,21 @@ export default function LibrariesScreen() {
       </View>
 
       {seriesQuery.isLoading ? (
-        <LoadingView label="Haetaan sarjoja…" />
+        <LoadingView label={t('libraries.loading')} />
       ) : seriesQuery.isError ? (
         <ErrorView
           message={
             seriesQuery.error instanceof Error
               ? seriesQuery.error.message
-              : 'Sarjojen haku epäonnistui.'
+              : t('libraries.error')
           }
           onRetry={() => void seriesQuery.refetch()}
         />
       ) : seriesItems.length === 0 ? (
         <EmptyState
           icon="library-outline"
-          title="Ei sarjoja"
-          message="Yksikään sarja ei vastannut valittuja suodattimia."
+          title={t('libraries.emptyTitle')}
+          message={t('libraries.emptyMessage')}
         />
       ) : (
         <FlatList

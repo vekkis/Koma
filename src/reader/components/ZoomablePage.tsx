@@ -27,6 +27,7 @@ import type { KomgaClient } from '@/api/komgaClient';
 import type { PageDto } from '@/api/types';
 import { resolvePageImageSource } from '@/downloads/localFirst';
 import type { DownloadedBookRecord } from '@/downloads/types';
+import { useTranslation } from '@/i18n';
 import type { ReaderSpread } from '@/reader/spreadEngine';
 import { clampTapCoordinates } from '@/reader/tapZones';
 import type { FitMode } from '@/store/settingsStore';
@@ -96,6 +97,7 @@ const PageImageTile = memo(function PageImageTile({
   downloadedBook?: DownloadedBookRecord | null;
   disableTransition?: boolean;
 }) {
+  const { t } = useTranslation();
   const localUri = downloadedBook?.pageUris?.[page.number] ?? null;
   const isLocal = Boolean(localUri);
   const [loading, setLoading] = useState(!isLocal && !disableTransition);
@@ -149,7 +151,7 @@ const PageImageTile = memo(function PageImageTile({
               { color: isDarkTheme ? colors.textSecondary : '#374151' },
             ]}
           >
-            Sivua {page.number} ei voitu ladata
+            {t('reader.pageLoadError', { page: page.number })}
           </Text>
           <Pressable
             style={styles.retryBtn}
@@ -159,7 +161,7 @@ const PageImageTile = memo(function PageImageTile({
               setRetrySeed((s) => s + 1);
             }}
           >
-            <Text style={styles.retryBtnText}>Yritä uudelleen</Text>
+            <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : (

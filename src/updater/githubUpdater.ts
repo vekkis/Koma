@@ -4,6 +4,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 
+import { t } from '@/i18n';
 import { compareVersions, isNewerVersion } from './versionCompare';
 
 export const GITHUB_RELEASES_URL =
@@ -69,9 +70,7 @@ export async function checkForAppUpdate(options?: {
   });
 
   if (!response.ok) {
-    throw new Error(
-      `Päivitysten tarkistus epäonnistui (HTTP ${response.status}).`
-    );
+    throw new Error(t('updater.checkFailedHttp', { status: response.status }));
   }
 
   const releases = (await response.json()) as GitHubRelease[];

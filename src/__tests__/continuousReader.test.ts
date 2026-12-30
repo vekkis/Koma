@@ -155,9 +155,9 @@ function makeBook(id: string, number: number, pagesCount = 3): BookDto {
   return {
     id,
     seriesId: 'series-1',
-    seriesTitle: 'Testisarja',
+    seriesTitle: 'Test Series',
     libraryId: 'lib-1',
-    name: `Osa ${number}`,
+    name: `Vol. ${number}`,
     url: `/books/${id}`,
     number,
     created: '2026-01-01T00:00:00Z',
@@ -172,7 +172,7 @@ function makeBook(id: string, number: number, pagesCount = 3): BookDto {
       comment: '',
     },
     metadata: {
-      title: `Kirja ${number}`,
+      title: `Book ${number}`,
       summary: '',
       number: String(number),
       numberSort: number,
@@ -405,7 +405,7 @@ describe('ContinuousReader', () => {
     );
   }
 
-  test('renders virtualized FlatList, ExpoImage recyclingKey/contentFit, and Finnish divider & footers', () => {
+  test('renders virtualized FlatList, ExpoImage recyclingKey/contentFit, and English divider & footers', () => {
     const segA = makeSegment('b1', 1, makePages(2, 1000, 1500));
     const segB = makeSegment('b2', 2, makePages(2, 1000, 1500));
 
@@ -476,17 +476,17 @@ describe('ContinuousReader', () => {
       headers: { Authorization: 'Bearer tok' },
     });
 
-    // Divider row checks (Finnish label)
+    // Divider row checks (English label)
     const dividerNode = renderMemoElement(
       renderItem({ item: data[2], index: 2 })
     );
     const dividerTexts = collectText(dividerNode);
-    expect(dividerTexts).toContain('Seuraava kirja');
-    expect(dividerTexts).toContain('Kirja 2');
+    expect(dividerTexts).toContain('Next book');
+    expect(dividerTexts).toContain('Book 2');
 
     // End-of-series footer
     const endNode = renderMemoElement(renderItem({ item: data[5], index: 5 }));
-    expect(collectText(endNode)).toContain('Sarjan loppu — ei seuraavaa kirjaa');
+    expect(collectText(endNode)).toContain('End of series — no next book');
 
     // Loading footer
     const loadingTree = renderContinuous(
@@ -518,7 +518,7 @@ describe('ContinuousReader', () => {
     const loadingFooter = renderMemoElement(
       loadingRender({ item: loadingData[2], index: 2 })
     );
-    expect(collectText(loadingFooter)).toContain('Ladataan seuraavaa kirjaa…');
+    expect(collectText(loadingFooter)).toContain('Loading next book…');
 
     // Error footer + retry button + readlist end footer
     const onRetryNextBook = jest.fn();
@@ -535,7 +535,7 @@ describe('ContinuousReader', () => {
         isReadlist: true,
         hasNextBook: true,
         isLoadingNext: false,
-        nextBookError: 'Verkkovirhe',
+        nextBookError: 'Network error',
         onRetryNextBook,
         onPositionChange: jest.fn(),
         onTap: onTapError,
@@ -554,14 +554,14 @@ describe('ContinuousReader', () => {
     const errorFooter = renderMemoElement(
       errorRender({ item: errorData[2], index: 2 })
     );
-    expect(collectText(errorFooter)).toContain('Seuraavaa kirjaa ei voitu ladata.');
-    expect(collectText(errorFooter)).toContain('Yritä uudelleen');
+    expect(collectText(errorFooter)).toContain('Could not load next book.');
+    expect(collectText(errorFooter)).toContain('Retry');
 
     const retryPressables = collectElements(
       errorFooter,
       (el) =>
         el.type === Pressable &&
-        collectText(el).includes('Yritä uudelleen')
+        collectText(el).includes('Retry')
     );
     const retryPressable = retryPressables[retryPressables.length - 1];
     const stopPropagation = jest.fn();
@@ -599,7 +599,7 @@ describe('ContinuousReader', () => {
       readlistRender({ item: readlistData[2], index: 2 })
     );
     expect(collectText(readlistFooter)).toContain(
-      'Lukulistan loppu — ei seuraavaa kirjaa'
+      'End of readlist — no next book'
     );
   });
 

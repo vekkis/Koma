@@ -25,6 +25,7 @@ import {
   useReadListBooks,
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import {
   invalidateReadProgressQueries,
   markBookReadState,
@@ -35,6 +36,7 @@ import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 export default function ReadListDetailScreen() {
+  const { t } = useTranslation();
   const { readlistId } = useLocalSearchParams<{ readlistId: string }>();
   const router = useRouter();
   const client = useKomgaClient();
@@ -95,8 +97,10 @@ export default function ReadListDetailScreen() {
       await invalidateReadProgressQueries(queryClient);
     } catch (err) {
       Alert.alert(
-        'Lukuaseman päivitys epäonnistui',
-        err instanceof Error ? err.message : 'Tarkista yhteys Komga-palvelimeen.'
+        t('series.readToggleErrorTitle'),
+        err instanceof Error
+          ? err.message
+          : t('series.readToggleErrorFallback')
       );
     } finally {
       setBusyBookIds((prev) => {
@@ -122,8 +126,11 @@ export default function ReadListDetailScreen() {
       exitSelectionMode();
       if (result.failed > 0) {
         Alert.alert(
-          'Osittainen päivitys',
-          `${result.succeeded} kirjaa päivitettiin, ${result.failed} epäonnistui.`
+          t('series.partialUpdateTitle'),
+          t('series.partialUpdateMessage', {
+            succeeded: result.succeeded,
+            failed: result.failed,
+          })
         );
       }
     } finally {
@@ -140,13 +147,13 @@ export default function ReadListDetailScreen() {
   }, [books]);
 
   if (readListQuery.isLoading || booksQuery.isLoading) {
-    return <LoadingView label="Ladataan lukulistaa…" />;
+    return <LoadingView label={t('readlist.loading')} />;
   }
 
   if (readListQuery.isError) {
     return (
       <ErrorView
-        message="Lukulistaa ei voitu ladata."
+        message={t('readlist.error')}
         onRetry={() => {
           void readListQuery.refetch();
           void booksQuery.refetch();
@@ -156,13 +163,13 @@ export default function ReadListDetailScreen() {
   }
 
   const readList = readListQuery.data;
-  const title = readList?.name ?? 'Lukulista';
+  const title = readList?.name ?? t('readlist.defaultTitle');
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title }} />
       {books.length === 0 ? (
-        <EmptyState icon="list-outline" title="Lukulista on tyhjä" />
+        <EmptyState icon="list-outline" title={t('readlist.emptyTitle')} />
       ) : (
         <FlatList
           data={books}
@@ -199,15 +206,15 @@ export default function ReadListDetailScreen() {
                     }
                   >
                     <Ionicons name="play" size={18} color={colors.textOnPrimary} />
-                    <Text style={styles.resumeText}>Jatka lukulistaa</Text>
+                    <Text style={styles.resumeText}>{t('readlist.resume')}</Text>
                   </Pressable>
                   <Pressable
                     style={styles.downloadListBtn}
                     onPress={() => {
                       if (Platform.OS === 'web') {
                         Alert.alert(
-                          'Offline-lataus',
-                          'Offline-lataus on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+                          t('common.offlineDownloadsUnsupportedTitle'),
+                          t('common.offlineDownloadsUnsupportedShort')
                         );
                         return;
                       }
@@ -223,7 +230,9 @@ export default function ReadListDetailScreen() {
                 </View>
               ) : null}
               <View style={styles.listHeaderRow}>
-                <Text style={styles.listHeading}>Kirjat ({books.length})</Text>
+                <Text style={styles.listHeading}>
+                  {t('readlist.booksHeading', { count: books.length })}
+                </Text>
                 <View style={styles.listHeaderActions}>
                   {selectionMode ? (
                     <>
@@ -232,14 +241,16 @@ export default function ReadListDetailScreen() {
                         onPress={toggleSelectAll}
                       >
                         <Text style={styles.selectChipText}>
-                          {allSelected ? 'Poista valinnat' : 'Valitse kaikki'}
+                          {allSelected
+                            ? t('common.deselectAll')
+                            : t('common.selectAll')}
                         </Text>
                       </Pressable>
                       <Pressable
                         style={styles.selectChip}
                         onPress={exitSelectionMode}
                       >
-                        <Text style={styles.selectChipText}>Valmis</Text>
+                        <Text style={styles.selectChipText}>{t('common.done')}</Text>
                       </Pressable>
                     </>
                   ) : (
@@ -252,7 +263,7 @@ export default function ReadListDetailScreen() {
                         size={14}
                         color={colors.primaryLight}
                       />
-                      <Text style={styles.selectChipText}>Valitse</Text>
+                      <Text style={styles.selectChipText}>{t('common.select')}</Text>
                     </Pressable>
                   )}
                 </View>
@@ -265,6 +276,10 @@ export default function ReadListDetailScreen() {
             const page = item.readProgress?.page ?? 0;
             const isSelected = Boolean(selectedIds[item.id]);
             const isBusy = Boolean(busyBookIds[item.id]);
+            const pagesText =
+              pages === 1
+                ? t('common.pagesCountOne', { count: 1 })
+                : t('common.pagesCountOther', { count: pages });
             return (
               <Pressable
                 style={[styles.row, isSelected && styles.rowSelected]}
@@ -306,10 +321,13 @@ export default function ReadListDetailScreen() {
                   </Text>
                   <Text style={styles.sub}>
                     {completed
-                      ? 'Luettu'
+                      ? t('common.read')
                       : page > 0
-                        ? `s. ${page} / ${pages}`
-                        : `${pages} sivua`}
+                        ? t('common.pageProgressSpaced', {
+                            current: page,
+                            total: pages,
+                          })
+                        : pagesText}
                   </Text>
                 </View>
                 {!selectionMode ? (
@@ -321,7 +339,7 @@ export default function ReadListDetailScreen() {
                       disabled={isBusy}
                       hitSlop={8}
                       accessibilityLabel={
-                        completed ? 'Merkitse lukemattomaksi' : 'Merkitse luetuksi'
+                        completed ? t('common.markUnread') : t('common.markRead')
                       }
                     >
                       {isBusy ? (
@@ -357,7 +375,9 @@ export default function ReadListDetailScreen() {
             },
           ]}
         >
-          <Text style={styles.selectionCount}>{selectedCount} valittu</Text>
+          <Text style={styles.selectionCount}>
+            {t('common.selectedCount', { count: selectedCount })}
+          </Text>
           <View style={styles.selectionActions}>
             <Pressable
               style={[
@@ -376,7 +396,9 @@ export default function ReadListDetailScreen() {
                     size={16}
                     color={colors.textOnPrimary}
                   />
-                  <Text style={styles.selectionPrimaryText}>Merkitse luetuksi</Text>
+                  <Text style={styles.selectionPrimaryText}>
+                    {t('common.markRead')}
+                  </Text>
                 </>
               )}
             </Pressable>
@@ -393,7 +415,9 @@ export default function ReadListDetailScreen() {
                 size={16}
                 color={colors.textSecondary}
               />
-              <Text style={styles.selectionSecondaryText}>Lukemattomaksi</Text>
+              <Text style={styles.selectionSecondaryText}>
+                {t('common.markUnreadShort')}
+              </Text>
             </Pressable>
           </View>
         </View>

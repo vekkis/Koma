@@ -116,10 +116,10 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
     refetch: jest.fn(),
     data: {
       id: 'series-1',
-      name: 'Testisarja',
+      name: 'Test Series',
       booksCount: 1,
       booksReadCount: 0,
-      metadata: { title: 'Testisarja', genres: [] },
+      metadata: { title: 'Test Series', genres: [] },
     },
   }),
   useSeriesBooks: () => ({
@@ -132,11 +132,11 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
         {
           id: 'book-1',
           seriesId: 'series-1',
-          seriesTitle: 'Testisarja',
-          name: 'Osa 1',
+          seriesTitle: 'Test Series',
+          name: 'Vol. 1',
           number: 1,
           media: { pagesCount: 20 },
-          metadata: { title: 'Osa 1', number: '1', numberSort: 1 },
+          metadata: { title: 'Vol. 1', number: '1', numberSort: 1 },
         },
       ],
     },
@@ -145,7 +145,7 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
     isLoading: false,
     isError: false,
     refetch: jest.fn(),
-    data: { id: 'col-1', name: 'Testikokoelma', seriesIds: ['series-1'] },
+    data: { id: 'col-1', name: 'Test Collection', seriesIds: ['series-1'] },
   }),
   useCollectionSeries: () => ({
     isLoading: false,
@@ -155,7 +155,7 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
       content: [
         {
           id: 'series-1',
-          name: 'Testisarja',
+          name: 'Test Series',
           booksCount: 1,
           booksReadCount: 0,
           booksUnreadCount: 1,
@@ -168,7 +168,7 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
     isLoading: false,
     isError: false,
     refetch: jest.fn(),
-    data: { id: 'rl-1', name: 'Testilukulista', bookIds: ['book-1'] },
+    data: { id: 'rl-1', name: 'Test Read List', bookIds: ['book-1'] },
   }),
   useReadListBooks: () => ({
     isLoading: false,
@@ -180,11 +180,11 @@ jest.mock('@/hooks/useKomgaQueries', () => ({
         {
           id: 'book-1',
           seriesId: 'series-1',
-          seriesTitle: 'Testisarja',
-          name: 'Osa 1',
+          seriesTitle: 'Test Series',
+          name: 'Vol. 1',
           number: 1,
           media: { pagesCount: 20 },
-          metadata: { title: 'Osa 1', number: '1', numberSort: 1 },
+          metadata: { title: 'Vol. 1', number: '1', numberSort: 1 },
         },
       ],
     },

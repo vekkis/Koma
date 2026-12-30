@@ -26,6 +26,7 @@ import {
   useKomgaClient,
   useSeries,
 } from '@/hooks/useKomgaQueries';
+import { t as translate, useTranslation } from '@/i18n';
 import {
   BookPageTurnReader,
 } from '@/reader/components/BookPageTurnReader';
@@ -157,6 +158,7 @@ export async function resolveAdjacentBooks(params: {
 }
 
 export default function ReaderScreen() {
+  const { t } = useTranslation();
   const { bookId, readlistId } = useLocalSearchParams<{
     bookId: string;
     readlistId?: string;
@@ -749,7 +751,7 @@ export default function ReaderScreen() {
           nextPages = dl.pagesSnapshot;
         } else {
           if (!client) {
-            throw new Error('Seuraavaa kirjaa ei voi ladata offline-tilassa.');
+            throw new Error(translate('reader.offlineNextBookError'));
           }
           nextPages = await queryClient.fetchQuery({
             queryKey: ['bookPages', targetBook.id],
@@ -798,7 +800,7 @@ export default function ReaderScreen() {
           setNextBookError(
             err instanceof Error
               ? err.message
-              : 'Seuraavaa kirjaa ei voitu ladata.'
+              : translate('reader.nextBookError')
           );
         }
       } finally {
@@ -1128,7 +1130,7 @@ export default function ReaderScreen() {
         onLayout={handleRootLayout}
       >
         <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
-        <LoadingView label="Avataan kirjaa…" />
+        <LoadingView label={t('reader.openingBook')} />
       </View>
     );
   }
@@ -1140,7 +1142,7 @@ export default function ReaderScreen() {
         onLayout={handleRootLayout}
       >
         <StatusBar hidden={!hudVisible} style={theme.isDark ? 'light' : 'dark'} />
-        <LoadingView label="Avataan kirjaa…" />
+        <LoadingView label={t('reader.openingBook')} />
       </View>
     );
   }
@@ -1156,7 +1158,7 @@ export default function ReaderScreen() {
           message={
             bookQuery.error instanceof Error
               ? bookQuery.error.message
-              : 'Kirjan sivuja ei voitu ladata.'
+              : t('reader.loadPagesError')
           }
           onRetry={() => {
             void bookQuery.refetch();

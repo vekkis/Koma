@@ -21,6 +21,7 @@ import {
   useOnDeck,
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { progressSyncManager } from '@/sync/syncService';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
@@ -68,6 +69,7 @@ function BookShelf({
 }
 
 export default function HomeScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isTablet, horizontalPadding } = useResponsiveLayout();
@@ -126,21 +128,21 @@ export default function HomeScreen() {
       </View>
 
       {isLoading ? (
-        <LoadingView label="Haetaan lukutilannetta…" />
+        <LoadingView label={t('home.loading')} />
       ) : allErrored ? (
         <ErrorView
           message={
             keepReading.error instanceof Error
               ? keepReading.error.message
-              : 'Komga-palvelimeen ei saatu yhteyttä.'
+              : t('home.connectionError')
           }
           onRetry={handleRefresh}
         />
       ) : isEmpty ? (
         <EmptyState
           icon="book-outline"
-          title="Ei vielä luettavaa"
-          message="Lisää sarjakuvia tai mangoja Komgaan tai avaa Kirjastot-välilehti."
+          title={t('home.emptyTitle')}
+          message={t('home.emptyMessage')}
         />
       ) : (
         <ScrollView
@@ -157,21 +159,21 @@ export default function HomeScreen() {
           }
         >
           <BookShelf
-            title="Jatka lukemista"
+            title={t('home.continueReading')}
             books={keepList}
             cardWidth={shelfCardWidth}
             safeHorizontal={safeHorizontal}
             onOpenBook={openBook}
           />
           <BookShelf
-            title="Seuraavaksi vuorossa"
+            title={t('home.onDeck')}
             books={deckList}
             cardWidth={shelfCardWidth}
             safeHorizontal={safeHorizontal}
             onOpenBook={openBook}
           />
           <BookShelf
-            title="Viimeksi lisätyt"
+            title={t('home.recentlyAdded')}
             books={latestList}
             cardWidth={shelfCardWidth}
             safeHorizontal={safeHorizontal}

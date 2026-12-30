@@ -1,6 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
+  type AppLanguage,
+  getCurrentLanguage,
+  setI18nLanguage,
+} from '@/i18n';
+import {
   resolveEffectiveReaderPrefs,
   useSettingsStore,
 } from '@/store/settingsStore';
@@ -10,7 +15,9 @@ const mockedStorage = AsyncStorage as jest.Mocked<typeof AsyncStorage>;
 describe('settingsStore continuousScroll', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    setI18nLanguage('en');
     useSettingsStore.setState({
+      language: 'en',
       defaultDirection: 'LTR',
       spreadMode: 'auto',
       separateCover: true,
@@ -159,5 +166,121 @@ describe('settingsStore continuousScroll', () => {
     const state = useSettingsStore.getState();
     expect(state.continuousScroll).toBe(true);
     expect(state.seriesOverrides['s-1']?.continuousScroll).toBe(false);
+  });
+});
+
+describe('settingsStore language', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setI18nLanguage('en');
+    useSettingsStore.setState({
+      language: 'en',
+      defaultDirection: 'LTR',
+      spreadMode: 'auto',
+      separateCover: true,
+      fitMode: 'contain',
+      continuousScroll: false,
+      backgroundTheme: 'oled',
+      brightnessDim: 0,
+      tapZoneLayout: 'standard',
+      prefetchWifiCount: 5,
+      prefetchCellularCount: 2,
+      autoDownloadNextCount: 0,
+      autoDownloadWifiOnly: true,
+      seriesOverrides: {},
+    });
+  });
+
+  test('defaults language to en', () => {
+    expect(useSettingsStore.getState().language).toBe('en');
+    expect(getCurrentLanguage()).toBe('en');
+  });
+
+  test('setLanguage validates, persists, and syncs getCurrentLanguage', () => {
+    useSettingsStore.getState().setLanguage('fi');
+
+    expect(useSettingsStore.getState().language).toBe('fi');
+    expect(getCurrentLanguage()).toBe('fi');
+
+    expect(mockedStorage.setItem).toHaveBeenCalled();
+    const lastCall = mockedStorage.setItem.mock.calls.at(-1);
+    expect(lastCall?.[0]).toBe('@sivu/settings_v1');
+    const persisted = JSON.parse(lastCall?.[1] ?? '{}');
+    expect(persisted.state.language).toBe('fi');
+  });
+
+  test('setDefaults({ language }) validates, persists, and syncs getCurrentLanguage', () => {
+    useSettingsStore.getState().setDefaults({ language: 'fi' });
+
+    expect(useSettingsStore.getState().language).toBe('fi');
+    expect(getCurrentLanguage()).toBe('fi');
+
+    const lastCall = mockedStorage.setItem.mock.calls.at(-1);
+    const persisted = JSON.parse(lastCall?.[1] ?? '{}');
+    expect(persisted.state.language).toBe('fi');
+  });
+
+  test('falls back to en when setLanguage or setDefaults receives invalid language', () => {
+    useSettingsStore.getState().setLanguage('fi');
+    expect(getCurrentLanguage()).toBe('fi');
+
+    useSettingsStore.getState().setLanguage('xx' as AppLanguage);
+    expect(useSettingsStore.getState().language).toBe('en');
+    expect(getCurrentLanguage()).toBe('en');
+
+    useSettingsStore.getState().setLanguage('fi');
+    useSettingsStore.getState().setDefaults({ language: 'de' as AppLanguage });
+    expect(useSettingsStore.getState().language).toBe('en');
+    expect(getCurrentLanguage()).toBe('en');
+  });
+
+  test('rehydrates legacy persisted state missing language as en', async () => {
+    useSettingsStore.getState().setLanguage('fi');
+    expect(getCurrentLanguage()).toBe('fi');
+
+    mockedStorage.getItem.mockResolvedValueOnce(
+      JSON.stringify({
+        state: {
+          defaultDirection: 'RTL',
+        },
+        version: 0,
+      })
+    );
+
+    await useSettingsStore.persist.rehydrate();
+
+    expect(useSettingsStore.getState().language).toBe('en');
+    expect(getCurrentLanguage()).toBe('en');
+    expect(useSettingsStore.getState().defaultDirection).toBe('RTL');
+  });
+
+  test('rehydrates valid persisted language and falls back to en on invalid persisted language', async () => {
+    mockedStorage.getItem.mockResolvedValueOnce(
+      JSON.stringify({
+        state: {
+          language: 'fi',
+        },
+        version: 0,
+      })
+    );
+
+    await useSettingsStore.persist.rehydrate();
+    expect(useSettingsStore.getState().language).toBe('fi');
+    expect(getCurrentLanguage()).toBe('fi');
+
+    for (const invalid of ['de', '', null, 42]) {
+      mockedStorage.getItem.mockResolvedValueOnce(
+        JSON.stringify({
+          state: {
+            language: invalid,
+          },
+          version: 0,
+        })
+      );
+
+      await useSettingsStore.persist.rehydrate();
+      expect(useSettingsStore.getState().language).toBe('en');
+      expect(getCurrentLanguage()).toBe('en');
+    }
   });
 });

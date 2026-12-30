@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { KomgaClient } from '@/api/komgaClient';
 import type { UserDto } from '@/api/types';
+import { t } from '@/i18n';
 import {
   type AuthCredentials,
   clearCredentials,
@@ -49,7 +50,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         set({ user, authError: null });
       } catch (err) {
         if (err instanceof Error && 'isAuthError' in err && (err as { isAuthError?: boolean }).isAuthError) {
-          set({ authError: 'Kirjautumistiedot vanhentuivat tai ovat virheelliset.' });
+          set({ authError: t('auth.credentialsExpired') });
         }
       }
     } catch {
@@ -87,7 +88,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       return user;
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : 'Kirjautuminen Komga-palvelimeen epäonnistui.';
+        err instanceof Error ? err.message : t('auth.loginFailed');
       set({ isLoading: false, authError: message });
       throw err;
     }

@@ -19,6 +19,7 @@ import {
   resolvePageThumbnailSource,
 } from '@/downloads/localFirst';
 import type { DownloadedBookRecord } from '@/downloads/types';
+import { useTranslation } from '@/i18n';
 import type { SyncConflict } from '@/sync/conflictResolver';
 import { colors } from '@/theme/colors';
 import {
@@ -66,6 +67,7 @@ function PageScrubber({
   downloadedBook?: DownloadedBookRecord | null;
   onSeekPage: (page: number) => void;
 }) {
+  const { t } = useTranslation();
   const [trackWidth, setTrackWidth] = useState(0);
   const [dragPage, setDragPage] = useState<number | null>(null);
   const trackWidthRef = useRef(0);
@@ -131,7 +133,7 @@ function PageScrubber({
             contentFit="cover"
             cachePolicy="memory-disk"
           />
-          <Text style={styles.thumbLabel}>s. {dragPage}</Text>
+          <Text style={styles.thumbLabel}>{t('common.pageShort', { page: dragPage })}</Text>
         </View>
       ) : null}
 
@@ -184,6 +186,7 @@ export function ReaderHud({
   onNextBook,
   onResolveConflict,
 }: ReaderHudProps) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
@@ -223,8 +226,8 @@ export function ReaderHud({
           <View style={styles.conflictTextWrap}>
             <Ionicons name="git-compare-outline" size={18} color={colors.warning} />
             <Text style={styles.conflictText}>
-              Toisella laitteella luettu sivulle {conflict.serverPage}
-              {conflict.serverCompleted ? ' (luettu)' : ''}
+              {t('reader.conflictReadToPage', { page: conflict.serverPage })}
+              {conflict.serverCompleted ? t('reader.conflictCompletedSuffix') : ''}
             </Text>
           </View>
           <View style={styles.conflictActions}>
@@ -233,7 +236,7 @@ export function ReaderHud({
               onPress={() => onResolveConflict('use_server')}
             >
               <Text style={styles.conflictPrimaryText}>
-                Siirry s. {conflict.serverPage}
+                {t('reader.conflictGoToPage', { page: conflict.serverPage })}
               </Text>
             </Pressable>
             <Pressable
@@ -241,7 +244,7 @@ export function ReaderHud({
               onPress={() => onResolveConflict('use_local')}
             >
               <Text style={styles.conflictSecondaryText}>
-                Pidä s. {conflict.localPage}
+                {t('reader.conflictKeepPage', { page: conflict.localPage })}
               </Text>
             </Pressable>
           </View>
@@ -336,9 +339,9 @@ export function ReaderHud({
               {currentPage} / {Math.max(1, totalPages)}
             </Text>
             {isBookFullyDownloaded(downloadedBook) ? (
-              <Text style={styles.localTag}>Paikallinen</Text>
+              <Text style={styles.localTag}>{t('common.local')}</Text>
             ) : null}
-            {isRtl ? <Text style={styles.rtlTag}>RTL (Manga)</Text> : null}
+            {isRtl ? <Text style={styles.rtlTag}>{t('settings.directionRtl')}</Text> : null}
           </View>
         </View>
       </Animated.View>

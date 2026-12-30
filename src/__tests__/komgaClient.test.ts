@@ -32,11 +32,11 @@ describe('KomgaClient & auth helpers', () => {
     const basic = buildAuthHeaders({
       serverUrl: 'https://komga.local',
       authType: 'basic',
-      email: 'lukija@example.com',
-      password: 'salasana',
+      email: 'reader@example.com',
+      password: 'password',
     });
     expect(basic.Authorization).toBe(
-      `Basic ${encodeBase64('lukija@example.com:salasana')}`
+      `Basic ${encodeBase64('reader@example.com:password')}`
     );
   });
 

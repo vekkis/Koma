@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useTranslation } from '@/i18n';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import type {
   EffectiveReaderPrefs,
@@ -122,6 +123,7 @@ export function ReaderSettingsSheetContent({
   onResetSeries,
   onUpdateGlobal,
 }: ReaderSettingsSheetContentProps) {
+  const { t } = useTranslation();
   const rawInnerInsets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
@@ -189,7 +191,7 @@ export function ReaderSettingsSheetContent({
       >
         <View style={styles.handle} />
         <View style={[styles.header, horizontalSafe]}>
-          <Text style={styles.headerTitle}>Lukijan asetukset</Text>
+          <Text style={styles.headerTitle}>{t('reader.settingsTitle')}</Text>
           <Pressable onPress={onClose} hitSlop={10}>
             <Ionicons name="close" size={24} color={colors.textSecondary} />
           </Pressable>
@@ -200,31 +202,31 @@ export function ReaderSettingsSheetContent({
           contentContainerStyle={[styles.content, horizontalSafe]}
         >
           <OptionGroup
-            title="Kohdistus (lukusuunta ja asettelu)"
+            title={t('reader.settingsScopeTitle')}
             value={scope}
             onChange={setScope}
             options={[
-              { value: 'series', label: 'Tämä sarja' },
-              { value: 'global', label: 'Oletusasetukset' },
+              { value: 'series', label: t('reader.settingsScopeSeries') },
+              { value: 'global', label: t('reader.settingsScopeGlobal') },
             ]}
           />
 
           <OptionGroup
-            title="Lukusuunta"
+            title={t('reader.settingsDirectionTitle')}
             value={prefs.direction}
             onChange={(val) => updateDirectional('readingDirection', val)}
             options={[
-              { value: 'LTR', label: 'Länsimainen (LTR)' },
-              { value: 'RTL', label: 'Manga (RTL)' },
-              { value: 'WEBTOON', label: 'Webtoon' },
+              { value: 'LTR', label: t('reader.settingsDirectionLtr') },
+              { value: 'RTL', label: t('reader.settingsDirectionRtl') },
+              { value: 'WEBTOON', label: t('reader.settingsDirectionWebtoon') },
             ]}
           />
 
           <View style={styles.switchRow}>
             <View style={styles.switchLabelWrap}>
-              <Text style={styles.groupTitle}>Jatkuva vieritys</Text>
+              <Text style={styles.groupTitle}>{t('settings.continuousScroll')}</Text>
               <Text style={styles.switchHint}>
-                Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan
+                {t('settings.continuousScrollHint')}
               </Text>
             </View>
             <Switch
@@ -238,21 +240,21 @@ export function ReaderSettingsSheetContent({
           {prefs.direction !== 'WEBTOON' ? (
             <>
               <OptionGroup
-                title="Sivuasettelu"
+                title={t('reader.settingsSpreadTitle')}
                 value={prefs.spreadMode}
                 onChange={(val) => updateDirectional('spreadMode', val)}
                 options={[
-                  { value: 'auto', label: 'Automaattinen' },
-                  { value: 'single', label: '1 sivu' },
-                  { value: 'double', label: '2 sivua' },
+                  { value: 'auto', label: t('reader.settingsSpreadAuto') },
+                  { value: 'single', label: t('reader.settingsSpreadSingle') },
+                  { value: 'double', label: t('reader.settingsSpreadDouble') },
                 ]}
               />
 
               <View style={styles.switchRow}>
                 <View style={styles.switchLabelWrap}>
-                  <Text style={styles.groupTitle}>Erottele kansisivu</Text>
+                  <Text style={styles.groupTitle}>{t('reader.settingsSeparateCover')}</Text>
                   <Text style={styles.switchHint}>
-                    Näytä sivu 1 yksinään, jotta aukeamat pysyvät kohdakkain
+                    {t('reader.settingsSeparateCoverHint')}
                   </Text>
                 </View>
                 <Switch
@@ -264,26 +266,26 @@ export function ReaderSettingsSheetContent({
               </View>
 
               <OptionGroup
-                title="Sovitustila"
+                title={t('reader.settingsFitTitle')}
                 value={prefs.fitMode}
                 onChange={(val) => updateDirectional('fitMode', val)}
                 options={[
-                  { value: 'contain', label: 'Sovita ruutuun' },
-                  { value: 'width', label: 'Leveys' },
-                  { value: 'height', label: 'Korkeus' },
+                  { value: 'contain', label: t('reader.settingsFitContain') },
+                  { value: 'width', label: t('reader.settingsFitWidth') },
+                  { value: 'height', label: t('reader.settingsFitHeight') },
                 ]}
               />
 
               {!prefs.continuousScroll ? (
                 <OptionGroup
-                  title="Sivunkääntöanimaatio"
+                  title={t('reader.settingsPageTurnTitle')}
                   value={prefs.pageTurnAnimation}
                   onChange={(val) => updateDirectional('pageTurnAnimation', val)}
                   options={[
-                    { value: 'slide', label: 'Perinteinen' },
-                    { value: 'book', label: 'Kirja (3D)' },
-                    { value: 'cover', label: 'Liuku päältä' },
-                    { value: 'none', label: 'Ei animaatiota' },
+                    { value: 'slide', label: t('settings.animSlide') },
+                    { value: 'book', label: t('settings.animBook') },
+                    { value: 'cover', label: t('settings.animCover') },
+                    { value: 'none', label: t('settings.animNone') },
                   ]}
                 />
               ) : null}
@@ -293,7 +295,7 @@ export function ReaderSettingsSheetContent({
           <View style={styles.divider} />
 
           <View style={styles.group}>
-            <Text style={styles.groupTitle}>Taustaväri</Text>
+            <Text style={styles.groupTitle}>{t('reader.settingsBackgroundTitle')}</Text>
             <View style={styles.themeRow}>
               {(Object.keys(readerThemes) as ReaderBackgroundTheme[]).map((key) => {
                 const theme = readerThemes[key];
@@ -310,7 +312,7 @@ export function ReaderSettingsSheetContent({
                         { backgroundColor: theme.background },
                       ]}
                     />
-                    <Text style={styles.themeLabel}>{theme.label}</Text>
+                    <Text style={styles.themeLabel}>{t(`readerTheme.${key}`)}</Text>
                   </Pressable>
                 );
               })}
@@ -319,7 +321,9 @@ export function ReaderSettingsSheetContent({
 
           <View style={styles.group}>
             <Text style={styles.groupTitle}>
-              Yöhimmennys ({Math.round(prefs.brightnessDim * 100)} %)
+              {t('reader.settingsNightDimming', {
+                percent: Math.round(prefs.brightnessDim * 100),
+              })}
             </Text>
             <View style={styles.segmentRow}>
               {DIM_STEPS.map((step) => {
@@ -340,19 +344,19 @@ export function ReaderSettingsSheetContent({
           </View>
 
           <OptionGroup
-            title="Kosketusalueet"
+            title={t('reader.settingsTapZonesTitle')}
             value={prefs.tapZoneLayout}
             onChange={(val) => onUpdateGlobal({ tapZoneLayout: val })}
             options={[
-              { value: 'standard', label: 'Standardi' },
-              { value: 'l-shaped', label: 'L-muoto' },
-              { value: 'swipe-only', label: 'Vain pyyhkäisy' },
+              { value: 'standard', label: t('reader.settingsTapStandard') },
+              { value: 'l-shaped', label: t('reader.settingsTapLShaped') },
+              { value: 'swipe-only', label: t('reader.settingsTapSwipeOnly') },
             ]}
           />
 
           {prefs.hasSeriesOverride ? (
             <Pressable style={styles.resetBtn} onPress={onResetSeries}>
-              <Text style={styles.resetBtnText}>Palauta sarjan oletusasetukset</Text>
+              <Text style={styles.resetBtnText}>{t('reader.settingsResetSeries')}</Text>
             </Pressable>
           ) : null}
         </ScrollView>

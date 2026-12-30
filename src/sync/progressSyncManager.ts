@@ -4,6 +4,7 @@ import { create } from 'zustand';
 
 import type { KomgaClient } from '@/api/komgaClient';
 import type { ReadProgressDto } from '@/api/types';
+import { t } from '@/i18n';
 import {
   type PendingProgressItem,
   type SyncConflict,
@@ -428,9 +429,7 @@ export class ProgressSyncManager {
     } catch (err) {
       if (isAuthError(err)) {
         const message =
-          err instanceof Error
-            ? err.message
-            : 'Kirjautumistiedot vanhentuivat synkronoinnin aikana.';
+          err instanceof Error ? err.message : t('sync.authExpired');
         this.status = 'error';
         this.lastError = message;
         await this.persist();
@@ -463,7 +462,7 @@ export class ProgressSyncManager {
 
       this.status = isNetworkError(err) ? 'offline' : 'error';
       this.lastError =
-        err instanceof Error ? err.message : 'Synkronointi epäonnistui.';
+        err instanceof Error ? err.message : t('sync.syncFailed');
       this.emit();
     }
   }

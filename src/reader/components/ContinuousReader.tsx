@@ -21,6 +21,7 @@ import {
 
 import type { KomgaClient } from '@/api/komgaClient';
 import { resolvePageImageSource } from '@/downloads/localFirst';
+import { useTranslation } from '@/i18n';
 import {
   type ActiveStreamPosition,
   buildContinuousStream,
@@ -112,6 +113,7 @@ const ContinuousPageRow = memo(function ContinuousPageRow({
   isDarkTheme: boolean;
   onTap: (pageX: number, pageY: number) => void;
 }) {
+  const { t } = useTranslation();
   const localUri = item.downloadedBook?.pageUris?.[item.page.number] ?? null;
   const isLocal = Boolean(localUri);
   const [loading, setLoading] = useState(!isLocal);
@@ -149,7 +151,7 @@ const ContinuousPageRow = memo(function ContinuousPageRow({
               { color: isDarkTheme ? colors.textSecondary : '#374151' },
             ]}
           >
-            Sivua {item.page.number} ei voitu ladata
+            {t('reader.pageLoadError', { page: item.page.number })}
           </Text>
           <Pressable
             style={styles.retryBtn}
@@ -160,7 +162,7 @@ const ContinuousPageRow = memo(function ContinuousPageRow({
               setRetrySeed((s) => s + 1);
             }}
           >
-            <Text style={styles.retryBtnText}>Yritä uudelleen</Text>
+            <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -206,6 +208,7 @@ const ContinuousDividerRow = memo(function ContinuousDividerRow({
   isDarkTheme: boolean;
   onTap: (pageX: number, pageY: number) => void;
 }) {
+  const { t } = useTranslation();
   const nextTitle = item.nextBook.metadata?.title || item.nextBook.name;
 
   return (
@@ -227,7 +230,7 @@ const ContinuousDividerRow = memo(function ContinuousDividerRow({
         },
       ]}
     >
-      <Text style={styles.dividerBadge}>Seuraava kirja</Text>
+      <Text style={styles.dividerBadge}>{t('reader.nextBookBadge')}</Text>
       <Text
         style={[
           styles.dividerTitle,
@@ -254,6 +257,7 @@ const ContinuousEndFooterRow = memo(function ContinuousEndFooterRow({
   onRetryNextBook?: () => void;
   onTap: (pageX: number, pageY: number) => void;
 }) {
+  const { t } = useTranslation();
   const mutedTextColor = isDarkTheme ? colors.textSecondary : '#4B5563';
 
   return (
@@ -275,13 +279,13 @@ const ContinuousEndFooterRow = memo(function ContinuousEndFooterRow({
             color={isDarkTheme ? colors.primaryLight : colors.primary}
           />
           <Text style={[styles.footerText, { color: mutedTextColor }]}>
-            Ladataan seuraavaa kirjaa…
+            {t('reader.loadingNextBook')}
           </Text>
         </View>
       ) : item.errorMessage ? (
         <View style={styles.footerErrorBox}>
           <Text style={[styles.footerText, { color: mutedTextColor }]}>
-            Seuraavaa kirjaa ei voitu ladata.
+            {t('reader.nextBookError')}
           </Text>
           <Pressable
             style={styles.retryBtn}
@@ -290,14 +294,12 @@ const ContinuousEndFooterRow = memo(function ContinuousEndFooterRow({
               onRetryNextBook?.();
             }}
           >
-            <Text style={styles.retryBtnText}>Yritä uudelleen</Text>
+            <Text style={styles.retryBtnText}>{t('common.retry')}</Text>
           </Pressable>
         </View>
       ) : !item.hasNextBook ? (
         <Text style={[styles.footerText, { color: mutedTextColor }]}>
-          {item.isReadlist
-            ? 'Lukulistan loppu — ei seuraavaa kirjaa'
-            : 'Sarjan loppu — ei seuraavaa kirjaa'}
+          {item.isReadlist ? t('reader.endOfReadlist') : t('reader.endOfSeries')}
         </Text>
       ) : null}
     </Pressable>
@@ -333,6 +335,7 @@ export const ContinuousReader = forwardRef<
   },
   ref
 ) {
+  const { language } = useTranslation();
   const containerRef = useRef<React.ComponentRef<typeof View>>(null);
   const containerOriginRef = useRef({ x: 0, y: 0 });
   const listRef = useRef<FlatList<ContinuousStreamItem>>(null);
@@ -541,7 +544,7 @@ export const ContinuousReader = forwardRef<
         ref={listRef}
         style={{ width, height }}
         data={stream.items}
-        extraData={`${width}x${height}-${direction}-${isDarkTheme}-${segments.length}-${hasNextBook ? 1 : 0}-${isLoadingNext ? 1 : 0}-${nextBookError ?? ''}`}
+        extraData={`${width}x${height}-${direction}-${isDarkTheme}-${segments.length}-${hasNextBook ? 1 : 0}-${isLoadingNext ? 1 : 0}-${nextBookError ?? ''}-${language}`}
         keyExtractor={(item) => item.key}
         showsVerticalScrollIndicator={false}
         removeClippedSubviews

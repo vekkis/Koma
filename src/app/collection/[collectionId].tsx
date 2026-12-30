@@ -7,6 +7,7 @@ import { SeriesCard } from '@/components/SeriesCard';
 import { EmptyState, ErrorView, LoadingView } from '@/components/StateViews';
 import { useCollection, useCollectionSeries } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import {
   getAdjustedGridCardWidth,
@@ -15,6 +16,7 @@ import {
 } from '@/theme/safeArea';
 
 export default function CollectionDetailScreen() {
+  const { t } = useTranslation();
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -32,13 +34,13 @@ export default function CollectionDetailScreen() {
   const seriesQuery = useCollectionSeries(collectionId);
 
   if (collectionQuery.isLoading || seriesQuery.isLoading) {
-    return <LoadingView label="Ladataan kokoelmaa…" />;
+    return <LoadingView label={t('collection.loading')} />;
   }
 
   if (collectionQuery.isError) {
     return (
       <ErrorView
-        message="Kokoelmaa ei voitu ladata."
+        message={t('collection.error')}
         onRetry={() => {
           void collectionQuery.refetch();
           void seriesQuery.refetch();
@@ -48,13 +50,13 @@ export default function CollectionDetailScreen() {
   }
 
   const items = seriesQuery.data?.content ?? [];
-  const title = collectionQuery.data?.name ?? 'Kokoelma';
+  const title = collectionQuery.data?.name ?? t('collection.defaultTitle');
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ title }} />
       {items.length === 0 ? (
-        <EmptyState icon="albums-outline" title="Kokoelma on tyhjä" />
+        <EmptyState icon="albums-outline" title={t('collection.emptyTitle')} />
       ) : (
         <FlatList
           key={`col-series-${gridColumns}`}

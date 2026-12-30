@@ -14,9 +14,9 @@ function makeBook(id: string, number: number, pagesCount = 3): BookDto {
   return {
     id,
     seriesId: 'series-1',
-    seriesTitle: 'Testisarja',
+    seriesTitle: 'Test Series',
     libraryId: 'lib-1',
-    name: `Osa ${number}`,
+    name: `Vol. ${number}`,
     url: `/books/${id}`,
     number,
     created: '2026-01-01T00:00:00Z',
@@ -31,7 +31,7 @@ function makeBook(id: string, number: number, pagesCount = 3): BookDto {
       comment: '',
     },
     metadata: {
-      title: `Kirja ${number}`,
+      title: `Book ${number}`,
       summary: '',
       number: String(number),
       numberSort: number,

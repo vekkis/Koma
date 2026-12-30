@@ -21,6 +21,7 @@ import { useDownloadStore } from '@/downloads/downloadManager';
 import { downloadManager } from '@/downloads/downloadService';
 import { formatBytes } from '@/downloads/localFirst';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { type AppLanguage, useTranslation } from '@/i18n';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import {
   type FitMode,
@@ -65,6 +66,7 @@ function SegmentedRow<T extends string>({
 }
 
 export default function SettingsScreen() {
+  const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { horizontalPadding } = useResponsiveLayout();
@@ -102,7 +104,7 @@ export default function SettingsScreen() {
   const handleClearCache = async () => {
     await Image.clearMemoryCache();
     await Image.clearDiskCache();
-    setCacheMessage('Kuvavälimuisti tyhjennetty.');
+    setCacheMessage(t('settings.cacheCleared'));
     setTimeout(() => setCacheMessage(null), 3000);
   };
 
@@ -115,11 +117,15 @@ export default function SettingsScreen() {
     };
 
     Alert.alert(
-      'Kirjaudu ulos',
-      'Haluatko kirjautua ulos tästä Komga-palvelimesta?',
+      t('settings.logoutAlertTitle'),
+      t('settings.logoutAlertMessage'),
       [
-        { text: 'Peruuta', style: 'cancel' },
-        { text: 'Kirjaudu ulos', style: 'destructive', onPress: () => void doLogout() },
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('settings.logoutAlertConfirm'),
+          style: 'destructive',
+          onPress: () => void doLogout(),
+        },
       ]
     );
   };
@@ -134,43 +140,63 @@ export default function SettingsScreen() {
         gap: 18,
       }}
     >
-      <Text style={styles.heading}>Asetukset</Text>
+      <Text style={styles.heading}>{t('settings.heading')}</Text>
+
+      {/* Language */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>{t('settings.languageCardTitle')}</Text>
+        <Text style={styles.label}>{t('settings.languageLabel')}</Text>
+        <SegmentedRow<AppLanguage>
+          value={settings.language}
+          onChange={(v) => settings.setLanguage(v)}
+          options={[
+            { value: 'en', label: t('settings.languageEnglish') },
+            { value: 'fi', label: t('settings.languageFinnish') },
+          ]}
+        />
+      </View>
 
       {/* Server & Account */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Palvelin ja tili</Text>
+        <Text style={styles.cardTitle}>{t('settings.serverCardTitle')}</Text>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Palvelin</Text>
+          <Text style={styles.infoLabel}>{t('settings.serverLabel')}</Text>
           <Text style={styles.infoValue} numberOfLines={1}>
             {credentials?.serverUrl ?? '—'}
           </Text>
         </View>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Käyttäjä</Text>
-          <Text style={styles.infoValue}>{user?.email ?? 'Yhdistetty'}</Text>
+          <Text style={styles.infoLabel}>{t('settings.userLabel')}</Text>
+          <Text style={styles.infoValue}>
+            {user?.email ?? t('settings.userConnected')}
+          </Text>
         </View>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Kirjautumistapa</Text>
+          <Text style={styles.infoLabel}>{t('settings.authMethodLabel')}</Text>
           <Text style={styles.infoValue}>
-            {credentials?.authType === 'apiKey' ? 'API-avain' : 'Sähköposti & salasana'}
+            {credentials?.authType === 'apiKey'
+              ? t('settings.authMethodApiKey')
+              : t('settings.authMethodBasic')}
           </Text>
         </View>
         <Pressable style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-          <Text style={styles.logoutText}>Kirjaudu ulos / Vaihda palvelinta</Text>
+          <Text style={styles.logoutText}>{t('settings.logoutButton')}</Text>
         </Pressable>
       </View>
 
       {/* Sync status */}
       <View style={styles.card}>
         <View style={styles.cardTitleRow}>
-          <Text style={styles.cardTitle}>Sivutason synkronointi</Text>
+          <Text style={styles.cardTitle}>{t('settings.syncCardTitle')}</Text>
           <SyncStatusBadge />
         </View>
         <Text style={styles.hint}>
-          Jonossa olevia päivityksiä: {syncStatus.pendingCount}
+          {t('settings.syncPending', { count: syncStatus.pendingCount })}
           {Object.keys(syncStatus.conflicts).length > 0
-            ? ` • Ristiriitoja: ${Object.keys(syncStatus.conflicts).length}`
+            ? t('settings.syncConflicts', {
+                count: Object.keys(syncStatus.conflicts).length,
+              })
             : ''}
         </Text>
         {syncStatus.lastError ? (
@@ -178,39 +204,39 @@ export default function SettingsScreen() {
         ) : null}
         <Pressable style={styles.secondaryBtn} onPress={() => void handleSyncNow()}>
           <Ionicons name="sync-outline" size={18} color={colors.primaryLight} />
-          <Text style={styles.secondaryBtnText}>Synkronoi nyt</Text>
+          <Text style={styles.secondaryBtnText}>{t('settings.syncNow')}</Text>
         </Pressable>
       </View>
 
       {/* Reader defaults */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Lukijan oletusasetukset</Text>
+        <Text style={styles.cardTitle}>{t('settings.readerDefaultsTitle')}</Text>
 
-        <Text style={styles.label}>Oletuslukusuunta</Text>
+        <Text style={styles.label}>{t('settings.defaultDirection')}</Text>
         <SegmentedRow<ReaderDirection>
           value={settings.defaultDirection}
           onChange={(v) => settings.setDefaults({ defaultDirection: v })}
           options={[
-            { value: 'LTR', label: 'LTR' },
-            { value: 'RTL', label: 'RTL (Manga)' },
-            { value: 'WEBTOON', label: 'Webtoon' },
+            { value: 'LTR', label: t('settings.directionLtr') },
+            { value: 'RTL', label: t('settings.directionRtl') },
+            { value: 'WEBTOON', label: t('settings.directionWebtoon') },
           ]}
         />
 
-        <Text style={styles.label}>Aukeamatila</Text>
+        <Text style={styles.label}>{t('settings.spreadMode')}</Text>
         <SegmentedRow<SpreadMode>
           value={settings.spreadMode}
           onChange={(v) => settings.setDefaults({ spreadMode: v })}
           options={[
-            { value: 'auto', label: 'Auto' },
-            { value: 'single', label: '1 sivu' },
-            { value: 'double', label: '2 sivua' },
+            { value: 'auto', label: t('settings.spreadAuto') },
+            { value: 'single', label: t('settings.spreadSingle') },
+            { value: 'double', label: t('settings.spreadDouble') },
           ]}
         />
 
         <View style={styles.switchRow}>
           <Text style={[styles.label, styles.switchLabel]}>
-            Erottele kansisivu aukeamatilassa
+            {t('settings.separateCover')}
           </Text>
           <Switch
             value={settings.separateCover}
@@ -222,10 +248,8 @@ export default function SettingsScreen() {
 
         <View style={styles.switchRow}>
           <View style={styles.switchLabelWrap}>
-            <Text style={styles.label}>Jatkuva vieritys</Text>
-            <Text style={styles.switchHint}>
-              Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan
-            </Text>
+            <Text style={styles.label}>{t('settings.continuousScroll')}</Text>
+            <Text style={styles.switchHint}>{t('settings.continuousScrollHint')}</Text>
           </View>
           <Switch
             value={settings.continuousScroll}
@@ -235,55 +259,55 @@ export default function SettingsScreen() {
           />
         </View>
 
-        <Text style={styles.label}>Sovitustila</Text>
+        <Text style={styles.label}>{t('settings.fitMode')}</Text>
         <SegmentedRow<FitMode>
           value={settings.fitMode}
           onChange={(v) => settings.setDefaults({ fitMode: v })}
           options={[
-            { value: 'contain', label: 'Sovita' },
-            { value: 'width', label: 'Leveys' },
-            { value: 'height', label: 'Korkeus' },
+            { value: 'contain', label: t('settings.fitContain') },
+            { value: 'width', label: t('settings.fitWidth') },
+            { value: 'height', label: t('settings.fitHeight') },
           ]}
         />
 
-        <Text style={styles.label}>Sivunkääntöanimaatio</Text>
+        <Text style={styles.label}>{t('settings.pageTurnAnimation')}</Text>
         <SegmentedRow<PageTurnAnimation>
           value={settings.pageTurnAnimation}
           onChange={(v) => settings.setDefaults({ pageTurnAnimation: v })}
           options={[
-            { value: 'slide', label: 'Perinteinen' },
-            { value: 'book', label: 'Kirja (3D)' },
-            { value: 'cover', label: 'Liuku päältä' },
-            { value: 'none', label: 'Ei animaatiota' },
+            { value: 'slide', label: t('settings.animSlide') },
+            { value: 'book', label: t('settings.animBook') },
+            { value: 'cover', label: t('settings.animCover') },
+            { value: 'none', label: t('settings.animNone') },
           ]}
         />
 
-        <Text style={styles.label}>Taustaväri</Text>
+        <Text style={styles.label}>{t('settings.backgroundTheme')}</Text>
         <SegmentedRow<ReaderBackgroundTheme>
           value={settings.backgroundTheme}
           onChange={(v) => settings.setDefaults({ backgroundTheme: v })}
           options={(Object.keys(readerThemes) as ReaderBackgroundTheme[]).map((k) => ({
             value: k,
-            label: readerThemes[k].label,
+            label: t(`readerTheme.${k}`),
           }))}
         />
 
-        <Text style={styles.label}>Kosketusalueet</Text>
+        <Text style={styles.label}>{t('settings.tapZones')}</Text>
         <SegmentedRow<TapZoneLayout>
           value={settings.tapZoneLayout}
           onChange={(v) => settings.setDefaults({ tapZoneLayout: v })}
           options={[
-            { value: 'standard', label: 'Standardi' },
-            { value: 'l-shaped', label: 'L-muoto' },
-            { value: 'swipe-only', label: 'Pyyhkäisy' },
+            { value: 'standard', label: t('settings.tapStandard') },
+            { value: 'l-shaped', label: t('settings.tapLShaped') },
+            { value: 'swipe-only', label: t('settings.tapSwipeOnly') },
           ]}
         />
       </View>
 
       {/* Prefetch & Cache */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Esilataus ja välimuisti</Text>
-        <Text style={styles.label}>Esiladattavat sivut Wi-Fi:ssä</Text>
+        <Text style={styles.cardTitle}>{t('settings.prefetchCardTitle')}</Text>
+        <Text style={styles.label}>{t('settings.prefetchWifi')}</Text>
         <SegmentedRow
           value={String(settings.prefetchWifiCount)}
           onChange={(v) => settings.setDefaults({ prefetchWifiCount: Number(v) })}
@@ -295,7 +319,7 @@ export default function SettingsScreen() {
           ]}
         />
 
-        <Text style={styles.label}>Esiladattavat sivut mobiilidatalla</Text>
+        <Text style={styles.label}>{t('settings.prefetchCellular')}</Text>
         <SegmentedRow
           value={String(settings.prefetchCellularCount)}
           onChange={(v) => settings.setDefaults({ prefetchCellularCount: Number(v) })}
@@ -309,7 +333,7 @@ export default function SettingsScreen() {
         <Pressable style={styles.secondaryBtn} onPress={() => void handleClearCache()}>
           <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
           <Text style={[styles.secondaryBtnText, { color: colors.text }]}>
-            Tyhjennä kuvavälimuisti
+            {t('settings.clearCache')}
           </Text>
         </Pressable>
         {cacheMessage ? <Text style={styles.successText}>{cacheMessage}</Text> : null}
@@ -317,30 +341,24 @@ export default function SettingsScreen() {
 
       {/* Offline downloads */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Offline-lataukset</Text>
+        <Text style={styles.cardTitle}>{t('settings.downloadsCardTitle')}</Text>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Ladatut kirjat</Text>
+          <Text style={styles.infoLabel}>{t('settings.downloadedBooks')}</Text>
           <Text style={styles.infoValue}>
-            {downloadCount} ({formatBytes(downloadBytes)})
+            {downloadCount} ({formatBytes(downloadBytes, language)})
           </Text>
         </View>
 
         <View style={styles.divider} />
 
-        <Text style={styles.label}>
-          Automaattinen lataus (seuraavat lukemattomat)
-        </Text>
-        <Text style={styles.hint}>
-          Lataa automaattisesti valitun määrän seuraavia lukemattomia kirjoja
-          sarjasta lukemisen aikana (0 = pois). Voit myös asettaa sarjakohtaisen
-          määrän sarjan sivulla.
-        </Text>
+        <Text style={styles.label}>{t('settings.autoDownloadLabel')}</Text>
+        <Text style={styles.hint}>{t('settings.autoDownloadHint')}</Text>
 
         <SegmentedRow
           value={String(settings.autoDownloadNextCount)}
           onChange={(v) => applyAutoDownloadCount(Number(v))}
           options={[
-            { value: '0', label: 'Pois' },
+            { value: '0', label: t('common.off') },
             { value: '1', label: '1' },
             { value: '3', label: '3' },
             { value: '5', label: '5' },
@@ -349,7 +367,7 @@ export default function SettingsScreen() {
         />
 
         <View style={styles.stepperRow}>
-          <Text style={styles.infoLabel}>Oma määrä (0–50)</Text>
+          <Text style={styles.infoLabel}>{t('settings.customCount')}</Text>
           <View style={styles.stepperControls}>
             <Pressable
               style={styles.stepperBtn}
@@ -395,7 +413,7 @@ export default function SettingsScreen() {
         </View>
 
         <View style={styles.switchRow}>
-          <Text style={styles.label}>Automaattinen lataus vain Wi-Fi:ssä</Text>
+          <Text style={styles.label}>{t('settings.autoDownloadWifiOnly')}</Text>
           <Switch
             value={settings.autoDownloadWifiOnly}
             onValueChange={(v) =>
@@ -411,19 +429,24 @@ export default function SettingsScreen() {
           onPress={() => router.push('/(tabs)/downloads')}
         >
           <Ionicons name="cloud-done-outline" size={18} color={colors.primaryLight} />
-          <Text style={styles.secondaryBtnText}>Hallitse ladattuja kirjoja</Text>
+          <Text style={styles.secondaryBtnText}>
+            {t('settings.manageDownloads')}
+          </Text>
         </Pressable>
         {downloadCount > 0 ? (
           <Pressable
             style={styles.logoutBtn}
             onPress={() => {
               Alert.alert(
-                'Poista kaikki ladatut kirjat',
-                `Poistetaan ${downloadCount} kirjaa (${formatBytes(downloadBytes)}) laitteen muistista?`,
+                t('settings.clearAllDownloadsAlertTitle'),
+                t('settings.clearAllDownloadsAlertMessage', {
+                  count: downloadCount,
+                  size: formatBytes(downloadBytes, language),
+                }),
                 [
-                  { text: 'Peruuta', style: 'cancel' },
+                  { text: t('common.cancel'), style: 'cancel' },
                   {
-                    text: 'Poista kaikki',
+                    text: t('common.deleteAll'),
                     style: 'destructive',
                     onPress: () => void downloadManager.clearAllDownloads(),
                   },
@@ -432,29 +455,33 @@ export default function SettingsScreen() {
             }}
           >
             <Ionicons name="trash-outline" size={18} color={colors.danger} />
-            <Text style={styles.logoutText}>Poista kaikki ladatut kirjat</Text>
+            <Text style={styles.logoutText}>
+              {t('settings.clearAllDownloadsBtn')}
+            </Text>
           </Pressable>
         ) : null}
       </View>
 
       {/* App updates */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Sovelluksen päivitykset</Text>
+        <Text style={styles.cardTitle}>{t('settings.updatesCardTitle')}</Text>
         <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Nykyinen versio</Text>
+          <Text style={styles.infoLabel}>{t('settings.currentVersion')}</Text>
           <Text style={styles.infoValue}>v{getCurrentAppVersion()}</Text>
         </View>
 
         {updateState.status === 'checking' ? (
-          <Text style={styles.hint}>Tarkistetaan päivityksiä…</Text>
+          <Text style={styles.hint}>{t('settings.checkingUpdates')}</Text>
         ) : updateState.status === 'up_to_date' ? (
-          <Text style={styles.updateSuccessText}>Käytössä on uusin versio.</Text>
+          <Text style={styles.updateSuccessText}>{t('settings.upToDate')}</Text>
         ) : updateState.status === 'available' && updateState.updateInfo ? (
           <View style={styles.updateDetails}>
             <Text style={styles.updateHighlight}>
-              Uusi versio saatavilla: {updateState.updateInfo.latestTag}
+              {t('settings.updateAvailable', {
+                tag: updateState.updateInfo.latestTag,
+              })}
               {updateState.updateInfo.apkSizeBytes > 0
-                ? ` (${formatBytes(updateState.updateInfo.apkSizeBytes)})`
+                ? ` (${formatBytes(updateState.updateInfo.apkSizeBytes, language)})`
                 : ''}
             </Text>
             {updateState.updateInfo.releaseNotes ? (
@@ -466,10 +493,10 @@ export default function SettingsScreen() {
         ) : updateState.status === 'downloading' && updateState.progress ? (
           <View style={styles.updateDetails}>
             <Text style={styles.hint}>
-              Ladataan päivitystä:{' '}
-              {formatBytes(updateState.progress.bytesWritten)}
+              {t('settings.downloadingUpdate')}
+              {formatBytes(updateState.progress.bytesWritten, language)}
               {updateState.progress.totalBytes > 0
-                ? ` / ${formatBytes(updateState.progress.totalBytes)}`
+                ? ` / ${formatBytes(updateState.progress.totalBytes, language)}`
                 : ''}
               {` • ${updateState.progress.percent}%`}
             </Text>
@@ -483,7 +510,7 @@ export default function SettingsScreen() {
             </View>
           </View>
         ) : updateState.status === 'installing' ? (
-          <Text style={styles.hint}>Avataan Androidin asennusohjelmaa…</Text>
+          <Text style={styles.hint}>{t('settings.openingAndroidInstaller')}</Text>
         ) : updateState.status === 'error' && updateState.errorMessage ? (
           <Text style={styles.errorText}>{updateState.errorMessage}</Text>
         ) : null}
@@ -500,8 +527,12 @@ export default function SettingsScreen() {
             />
             <Text style={styles.primaryBtnText}>
               {Platform.OS === 'android'
-                ? `Lataa ja asenna ${updateState.updateInfo.latestTag}`
-                : `Avaa julkaisu ${updateState.updateInfo.latestTag}`}
+                ? t('settings.downloadAndInstall', {
+                    tag: updateState.updateInfo.latestTag,
+                  })
+                : t('settings.openRelease', {
+                    tag: updateState.updateInfo.latestTag,
+                  })}
             </Text>
           </Pressable>
         ) : updateState.status === 'downloading' ? (
@@ -510,7 +541,7 @@ export default function SettingsScreen() {
             onPress={() => updateState.cancelDownload()}
           >
             <Ionicons name="close-circle-outline" size={18} color={colors.danger} />
-            <Text style={styles.logoutText}>Peruuta lataus</Text>
+            <Text style={styles.logoutText}>{t('settings.cancelDownload')}</Text>
           </Pressable>
         ) : (
           <Pressable
@@ -522,7 +553,9 @@ export default function SettingsScreen() {
             onPress={() => void updateState.checkForUpdates(false)}
           >
             <Ionicons name="refresh-outline" size={18} color={colors.primaryLight} />
-            <Text style={styles.secondaryBtnText}>Tarkista päivitykset</Text>
+            <Text style={styles.secondaryBtnText}>
+              {t('settings.checkForUpdates')}
+            </Text>
           </Pressable>
         )}
       </View>

@@ -229,8 +229,8 @@ describe('ReaderHud safe-area & orientation inset cache', () => {
     visible: true,
     client: null,
     bookId: 'book-1',
-    title: 'Osa 1',
-    seriesTitle: 'Testisarja',
+    title: 'Vol. 1',
+    seriesTitle: 'Test Series',
     currentPage: 3,
     totalPages: 24,
     isRtl: false,
@@ -421,7 +421,7 @@ describe('ReaderHud safe-area & orientation inset cache', () => {
   });
 });
 
-describe('ReaderSettingsSheet Modal insets & Jatkuva vieritys toggle', () => {
+describe('ReaderSettingsSheet Modal insets & Continuous scrolling toggle', () => {
   test('configures Modal translucency, supportedOrientations, and SafeAreaProvider initialMetrics', () => {
     const state = createHookState();
     mockUseWindowDimensions.mockReturnValue({
@@ -573,7 +573,7 @@ describe('ReaderSettingsSheet Modal insets & Jatkuva vieritys toggle', () => {
     });
   });
 
-  test('renders Finnish "Jatkuva vieritys" switch for LTR, RTL, and WEBTOON and respects series/global scope', () => {
+  test('renders English "Continuous scrolling" switch for LTR, RTL, and WEBTOON and respects series/global scope', () => {
     for (const direction of ['LTR', 'RTL', 'WEBTOON'] as const) {
       const state = createHookState();
       const onUpdateSeries = jest.fn();
@@ -603,13 +603,13 @@ describe('ReaderSettingsSheet Modal insets & Jatkuva vieritys toggle', () => {
       );
 
       const allText = collectTextContent(tree);
-      expect(allText).toContain('Jatkuva vieritys');
+      expect(allText).toContain('Continuous scrolling');
       expect(allText).toContain(
-        'Vieritä sivuja yhtäjaksoisesti kirjan läpi ja jatka saumattomasti seuraavaan kirjaan'
+        'Scroll smoothly through pages and continue seamlessly into the next book'
       );
 
       const switches = collectElements(tree, (el) => el.type === Switch);
-      // WEBTOON hides separateCover switch, keeping only Jatkuva vieritys; LTR/RTL have 2 switches (Jatkuva vieritys first)
+      // WEBTOON hides separateCover switch, keeping only Continuous scrolling; LTR/RTL have 2 switches (Continuous scrolling first)
       expect(switches.length).toBeGreaterThanOrEqual(1);
       const continuousSwitch = switches[0];
       expect(continuousSwitch.props.value).toBe(false);
@@ -619,12 +619,12 @@ describe('ReaderSettingsSheet Modal insets & Jatkuva vieritys toggle', () => {
       expect(onUpdateSeries).toHaveBeenCalledWith({ continuousScroll: true });
       expect(onUpdateGlobal).not.toHaveBeenCalled();
 
-      // Switch to global scope ("Oletusasetukset")
+      // Switch to global scope ("Defaults")
       const globalBtn = collectElements(
         tree,
         (el) =>
           typeof el.props.onPress === 'function' &&
-          collectTextContent(el).includes('Oletusasetukset')
+          collectTextContent(el).includes('Defaults')
       )[0];
       expect(globalBtn).toBeDefined();
       (globalBtn.props.onPress as () => void)();

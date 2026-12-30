@@ -18,12 +18,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '@/auth/authStore';
 import { isInsecureHttpUrl, normalizeServerUrl } from '@/auth/credentials';
 import { AppLogo } from '@/components/AppLogo';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 type AuthMode = 'apiKey' | 'basic';
 
 export default function LoginScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const safeHorizontal = getHorizontalSafePadding(insets, 18);
   const router = useRouter();
@@ -78,18 +80,18 @@ export default function LoginScreen() {
     try {
       normalizedUrl = normalizeServerUrl(serverUrl);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : 'Virheellinen osoite.');
+      setLocalError(err instanceof Error ? err.message : t('login.invalidUrl'));
       return;
     }
 
     if (authMode === 'apiKey') {
       if (!apiKey.trim()) {
-        setLocalError('Syötä Komga API-avain.');
+        setLocalError(t('login.apiKeyRequired'));
         return;
       }
     } else {
       if (!email.trim() || !password) {
-        setLocalError('Syötä sähköpostiosoite ja salasana.');
+        setLocalError(t('login.credentialsRequired'));
         return;
       }
     }
@@ -103,9 +105,7 @@ export default function LoginScreen() {
       router.replace('/(tabs)');
     } catch (err) {
       setLocalError(
-        err instanceof Error
-          ? err.message
-          : 'Yhteyden muodostaminen Komga-palvelimeen epäonnistui.'
+        err instanceof Error ? err.message : t('login.connectionFailed')
       );
     }
   };
@@ -140,15 +140,15 @@ export default function LoginScreen() {
             <AppLogo size={52} borderRadius={14} />
             <View>
               <Text style={styles.brandName}>sivu</Text>
-              <Text style={styles.brandSub}>Komga-sarjakuva- ja mangalukija</Text>
+              <Text style={styles.brandSub}>{t('login.subtitle')}</Text>
             </View>
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Komga-palvelimen osoite</Text>
+            <Text style={styles.label}>{t('login.serverUrlLabel')}</Text>
             <TextInput
               style={styles.input}
-              placeholder="https://komga.example.com"
+              placeholder={t('login.serverUrlPlaceholder')}
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -169,9 +169,7 @@ export default function LoginScreen() {
           {showHttpWarning ? (
             <View style={styles.warningBox}>
               <Ionicons name="warning-outline" size={18} color={colors.warning} />
-              <Text style={styles.warningText}>
-                Käytät salaamatonta HTTP-yhteyttä. Tämä sopii kotiverkkoon, mutta julkisessa verkossa suosittelemme HTTPS:ää.
-              </Text>
+              <Text style={styles.warningText}>{t('login.httpWarning')}</Text>
             </View>
           ) : null}
 
@@ -189,7 +187,7 @@ export default function LoginScreen() {
                   authMode === 'apiKey' && styles.segmentTextActive,
                 ]}
               >
-                API-avain
+                {t('login.authApiKey')}
               </Text>
             </Pressable>
             <Pressable
@@ -205,18 +203,18 @@ export default function LoginScreen() {
                   authMode === 'basic' && styles.segmentTextActive,
                 ]}
               >
-                Sähköposti & salasana
+                {t('login.authBasic')}
               </Text>
             </Pressable>
           </View>
 
           {authMode === 'apiKey' ? (
             <View style={styles.field}>
-              <Text style={styles.label}>API-avain (X-API-Key)</Text>
+              <Text style={styles.label}>{t('login.apiKeyLabel')}</Text>
               <TextInput
                 ref={apiKeyRef}
                 style={styles.input}
-                placeholder="Liitä Komgan API-avain"
+                placeholder={t('login.apiKeyPlaceholder')}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -227,18 +225,16 @@ export default function LoginScreen() {
                 value={apiKey}
                 onChangeText={setApiKey}
               />
-              <Text style={styles.hint}>
-                Luo avain Komgan käyttöliittymässä: Oma tili → API-avaimet.
-              </Text>
+              <Text style={styles.hint}>{t('login.apiKeyHint')}</Text>
             </View>
           ) : (
             <>
               <View style={styles.field}>
-                <Text style={styles.label}>Sähköposti</Text>
+                <Text style={styles.label}>{t('login.emailLabel')}</Text>
                 <TextInput
                   ref={emailRef}
                   style={styles.input}
-                  placeholder="nimi@example.com"
+                  placeholder={t('login.emailPlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -251,12 +247,12 @@ export default function LoginScreen() {
                 />
               </View>
               <View style={styles.field}>
-                <Text style={styles.label}>Salasana</Text>
+                <Text style={styles.label}>{t('login.passwordLabel')}</Text>
                 <View style={styles.passwordWrap}>
                   <TextInput
                     ref={passwordRef}
                     style={[styles.input, styles.passwordInput]}
-                    placeholder="Salasana"
+                    placeholder={t('login.passwordPlaceholder')}
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="none"
                     autoCorrect={false}
@@ -300,7 +296,7 @@ export default function LoginScreen() {
             ) : (
               <>
                 <Ionicons name="log-in-outline" size={19} color={colors.textOnPrimary} />
-                <Text style={styles.submitText}>Testaa yhteys ja kirjaudu</Text>
+                <Text style={styles.submitText}>{t('login.submit')}</Text>
               </>
             )}
           </Pressable>

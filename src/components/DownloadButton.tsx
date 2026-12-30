@@ -13,6 +13,7 @@ import {
 import type { BookDto, ReadingDirection } from '@/api/types';
 import { useDownloadStore } from '@/downloads/downloadManager';
 import { downloadManager } from '@/downloads/downloadService';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 
 interface DownloadButtonProps {
@@ -24,13 +25,14 @@ export function DownloadButton({
   book,
   seriesReadingDirection,
 }: DownloadButtonProps) {
+  const { t } = useTranslation();
   const record = useDownloadStore((s) => s.books[book.id] ?? null);
 
   const handlePress = () => {
     if (Platform.OS === 'web') {
       Alert.alert(
-        'Offline-lataus',
-        'Offline-lataus laitteen muistiin on tuettu natiivissa Android- ja iOS-sovelluksessa.'
+        t('common.offlineDownloadsUnsupportedTitle'),
+        t('common.offlineDownloadsUnsupportedDetail')
       );
       return;
     }
@@ -52,12 +54,12 @@ export function DownloadButton({
 
     if (record.status === 'completed') {
       Alert.alert(
-        'Poista ladattu kirja',
-        `Haluatko poistaa kirjan "${record.bookTitle}" laitteen muistista?`,
+        t('downloads.deleteBookTitle'),
+        t('downloads.deleteBookMessage', { title: record.bookTitle }),
         [
-          { text: 'Peruuta', style: 'cancel' },
+          { text: t('common.cancel'), style: 'cancel' },
           {
-            text: 'Poista',
+            text: t('common.delete'),
             style: 'destructive',
             onPress: () => void downloadManager.deleteBook(book.id),
           },

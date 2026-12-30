@@ -17,10 +17,12 @@ import { SeriesCard } from '@/components/SeriesCard';
 import { EmptyState, LoadingView } from '@/components/StateViews';
 import { useGlobalSearch } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
 export default function SearchScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { isTablet, horizontalPadding } = useResponsiveLayout();
@@ -57,12 +59,12 @@ export default function SearchScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, safeHorizontal]}>
-        <Text style={styles.heading}>Haku</Text>
+        <Text style={styles.heading}>{t('search.heading')}</Text>
         <View style={styles.searchBar}>
           <Ionicons name="search" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.input}
-            placeholder="Hae sarjoja, kirjoja, kokoelmia…"
+            placeholder={t('search.placeholder')}
             placeholderTextColor={colors.textMuted}
             value={input}
             onChangeText={setInput}
@@ -81,16 +83,16 @@ export default function SearchScreen() {
       {trimmed.length < 2 ? (
         <EmptyState
           icon="search-outline"
-          title="Etsi kirjastostasi"
-          message="Kirjoita vähintään 2 merkkiä hakeaksesi sarjoista, kirjoista, kokoelmista ja lukulistoista."
+          title={t('search.promptTitle')}
+          message={t('search.promptMessage')}
         />
       ) : search.isLoading ? (
-        <LoadingView label="Haetaan…" />
+        <LoadingView label={t('search.loading')} />
       ) : noResults ? (
         <EmptyState
           icon="search-outline"
-          title="Ei hakutuloksia"
-          message={`Haulla "${trimmed}" ei löytynyt tuloksia.`}
+          title={t('search.noResultsTitle')}
+          message={t('search.noResultsMessage', { query: trimmed })}
         />
       ) : (
         <ScrollView
@@ -102,7 +104,7 @@ export default function SearchScreen() {
           {seriesList.length > 0 ? (
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, safeHorizontal]}>
-                Sarjat ({seriesList.length})
+                {t('search.seriesSection', { count: seriesList.length })}
               </Text>
               <FlatList
                 data={seriesList}
@@ -128,7 +130,7 @@ export default function SearchScreen() {
           {bookList.length > 0 ? (
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, safeHorizontal]}>
-                Kirjat ({bookList.length})
+                {t('search.booksSection', { count: bookList.length })}
               </Text>
               <FlatList
                 data={bookList}
@@ -154,7 +156,7 @@ export default function SearchScreen() {
           {collectionList.length > 0 ? (
             <View style={[styles.section, safeHorizontal]}>
               <Text style={styles.sectionTitle}>
-                Kokoelmat ({collectionList.length})
+                {t('search.collectionsSection', { count: collectionList.length })}
               </Text>
               {collectionList.map((col) => (
                 <Pressable
@@ -165,7 +167,13 @@ export default function SearchScreen() {
                   <Ionicons name="albums-outline" size={20} color={colors.primaryLight} />
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle}>{col.name}</Text>
-                    <Text style={styles.rowSub}>{col.seriesIds.length} sarjaa</Text>
+                    <Text style={styles.rowSub}>
+                      {col.seriesIds.length === 1
+                        ? t('common.seriesCountOne', { count: 1 })
+                        : t('common.seriesCountOther', {
+                            count: col.seriesIds.length,
+                          })}
+                    </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                 </Pressable>
@@ -176,7 +184,7 @@ export default function SearchScreen() {
           {readListItems.length > 0 ? (
             <View style={[styles.section, safeHorizontal]}>
               <Text style={styles.sectionTitle}>
-                Lukulistat ({readListItems.length})
+                {t('search.readlistsSection', { count: readListItems.length })}
               </Text>
               {readListItems.map((rl) => (
                 <Pressable
@@ -187,7 +195,13 @@ export default function SearchScreen() {
                   <Ionicons name="list-outline" size={20} color={colors.primaryLight} />
                   <View style={styles.rowText}>
                     <Text style={styles.rowTitle}>{rl.name}</Text>
-                    <Text style={styles.rowSub}>{rl.bookIds.length} kirjaa</Text>
+                    <Text style={styles.rowSub}>
+                      {rl.bookIds.length === 1
+                        ? t('common.booksCountOne', { count: 1 })
+                        : t('common.booksCountOther', {
+                            count: rl.bookIds.length,
+                          })}
+                    </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                 </Pressable>

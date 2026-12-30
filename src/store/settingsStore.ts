@@ -1,8 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
 import type { ReadingDirection } from '@/api/types';
+import {
+  type AppLanguage,
+  DEFAULT_LANGUAGE,
+  isSupportedLanguage,
+  registerLanguageSetter,
+  setI18nLanguage,
+} from '@/i18n';
 import type { ReaderDirection, TapZoneLayout } from '@/reader/tapZones';
 import type { ReaderBackgroundTheme } from '@/theme/colors';
 
@@ -35,6 +42,7 @@ export interface SeriesReaderPrefs {
 }
 
 export interface SettingsState {
+  language: AppLanguage;
   defaultDirection: ReaderDirection;
   spreadMode: SpreadMode;
   separateCover: boolean;
@@ -50,6 +58,7 @@ export interface SettingsState {
   autoDownloadWifiOnly: boolean;
   seriesOverrides: Record<string, SeriesReaderPrefs>;
 
+  setLanguage: (language: AppLanguage) => void;
   setDefaults: (partial: Partial<Omit<SettingsState, 'seriesOverrides'>>) => void;
   setContinuousScroll: (continuousScroll: boolean) => void;
   setSeriesOverride: (seriesId: string, override: Partial<SeriesReaderPrefs>) => void;
@@ -135,9 +144,44 @@ export function resolveEffectiveAutoDownloadCount(
   return clampAutoDownloadCount(settings.autoDownloadNextCount);
 }
 
+const safeSettingsStorage: StateStorage = {
+  getItem: async (name) => {
+    try {
+      const raw = await AsyncStorage.getItem(name);
+      if (raw === null || raw === undefined) {
+        return null;
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') {
+        setI18nLanguage(DEFAULT_LANGUAGE);
+        return null;
+      }
+      return raw;
+    } catch {
+      setI18nLanguage(DEFAULT_LANGUAGE);
+      return null;
+    }
+  },
+  setItem: async (name, value) => {
+    try {
+      await AsyncStorage.setItem(name, value);
+    } catch {
+      // Ignore transient storage write errors
+    }
+  },
+  removeItem: async (name) => {
+    try {
+      await AsyncStorage.removeItem(name);
+    } catch {
+      // Ignore transient storage delete errors
+    }
+  },
+};
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
+      language: DEFAULT_LANGUAGE,
       defaultDirection: 'LTR',
       spreadMode: 'auto',
       separateCover: true,
@@ -153,7 +197,25 @@ export const useSettingsStore = create<SettingsState>()(
       autoDownloadWifiOnly: true,
       seriesOverrides: {},
 
-      setDefaults: (partial) => set((state) => ({ ...state, ...partial })),
+      setLanguage: (language) => {
+        const normalized = isSupportedLanguage(language)
+          ? language
+          : DEFAULT_LANGUAGE;
+        setI18nLanguage(normalized);
+        set({ language: normalized });
+      },
+
+      setDefaults: (partial) =>
+        set((state) => {
+          if ('language' in partial) {
+            const normalized = isSupportedLanguage(partial.language)
+              ? partial.language
+              : DEFAULT_LANGUAGE;
+            setI18nLanguage(normalized);
+            return { ...state, ...partial, language: normalized };
+          }
+          return { ...state, ...partial };
+        }),
 
       setContinuousScroll: (continuousScroll) => set({ continuousScroll }),
 
@@ -177,8 +239,9 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: '@sivu/settings_v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => safeSettingsStorage),
       partialize: (state) => ({
+        language: state.language,
         defaultDirection: state.defaultDirection,
         spreadMode: state.spreadMode,
         separateCover: state.separateCover,
@@ -196,9 +259,14 @@ export const useSettingsStore = create<SettingsState>()(
       }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState as Partial<SettingsState> | undefined) ?? {};
+        const language = isSupportedLanguage(persisted.language)
+          ? persisted.language
+          : DEFAULT_LANGUAGE;
+        setI18nLanguage(language);
         return {
           ...currentState,
           ...persisted,
+          language,
           pageTurnAnimation: isValidPageTurnAnimation(persisted.pageTurnAnimation)
             ? persisted.pageTurnAnimation
             : currentState.pageTurnAnimation,
@@ -215,3 +283,19 @@ export const useSettingsStore = create<SettingsState>()(
     }
   )
 );
+
+useSettingsStore.subscribe((state, prev) => {
+  if (state.language !== prev.language) {
+    const normalized = isSupportedLanguage(state.language)
+      ? state.language
+      : DEFAULT_LANGUAGE;
+    setI18nLanguage(normalized);
+    if (normalized !== state.language) {
+      useSettingsStore.setState({ language: normalized });
+    }
+  }
+});
+
+registerLanguageSetter((lang) => {
+  useSettingsStore.getState().setLanguage(lang);
+});

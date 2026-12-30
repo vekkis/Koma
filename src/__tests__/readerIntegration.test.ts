@@ -343,9 +343,9 @@ function makeBook(
   return {
     id,
     seriesId: options?.seriesId ?? 'series-1',
-    seriesTitle: 'Testisarja',
+    seriesTitle: 'Test Series',
     libraryId: 'lib-1',
-    name: `Osa ${number}`,
+    name: `Vol. ${number}`,
     url: `/books/${id}`,
     number,
     created: '2026-01-01T00:00:00Z',
@@ -360,7 +360,7 @@ function makeBook(
       comment: '',
     },
     metadata: {
-      title: `Kirja ${number}`,
+      title: `Book ${number}`,
       summary: '',
       number: String(number),
       numberSort: options?.numberSort ?? number,
@@ -685,7 +685,7 @@ describe('ReaderScreen integration (R1, R2, R3)', () => {
       data: {
         id: 'series-1',
         libraryId: 'lib-1',
-        name: 'Testisarja',
+        name: 'Test Series',
         url: '/series/series-1',
         created: '2026-01-01T00:00:00Z',
         lastModified: '2026-01-01T00:00:00Z',
@@ -696,13 +696,13 @@ describe('ReaderScreen integration (R1, R2, R3)', () => {
         booksInProgressCount: 0,
         metadata: {
           status: 'ONGOING',
-          title: 'Testisarja',
-          titleSort: 'Testisarja',
+          title: 'Test Series',
+          titleSort: 'Test Series',
           summary: '',
           readingDirection: 'LEFT_TO_RIGHT',
           publisher: '',
           ageRating: null,
-          language: 'fi',
+          language: 'en',
           genres: [],
           tags: [],
           totalBookCount: 3,
@@ -928,7 +928,7 @@ describe('ReaderScreen integration (R1, R2, R3)', () => {
     // ReaderHud reflects Book B context
     let hudEl = findByType(mounted.tree(), 'ReaderHud')!;
     expect(hudEl.props.bookId).toBe('book-b');
-    expect(hudEl.props.title).toBe('Kirja 2');
+    expect(hudEl.props.title).toBe('Book 2');
     expect(hudEl.props.currentPage).toBe(1);
     expect(hudEl.props.totalPages).toBe(15);
     expect(hudEl.props.hasPreviousBook).toBe(true);
@@ -1091,7 +1091,7 @@ describe('ReaderScreen integration (R1, R2, R3)', () => {
         if (id === 'book-a') return pagesA;
         if (id === 'book-b-empty') {
           if (shouldFailNextPages) {
-            throw new Error('Yhteys katkesi');
+            throw new Error('Connection lost');
           }
           return [];
         }
@@ -1120,7 +1120,7 @@ describe('ReaderScreen integration (R1, R2, R3)', () => {
     await flushMicrotasks();
 
     let continuousEl = findByType(mounted.tree(), 'ContinuousReader')!;
-    expect(continuousEl.props.nextBookError).toBe('Yhteys katkesi');
+    expect(continuousEl.props.nextBookError).toBe('Connection lost');
     expect(
       (continuousEl.props.segments as Array<{ book: BookDto }>).map(
         (s) => s.book.id

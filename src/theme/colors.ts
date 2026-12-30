@@ -36,8 +36,8 @@ export const readerThemes: Record<
   ReaderBackgroundTheme,
   { background: string; label: string; isDark: boolean }
 > = {
-  oled: { background: '#000000', label: 'OLED-musta', isDark: true },
-  dark: { background: '#14171F', label: 'Tumma', isDark: true },
-  sepia: { background: '#E8DFC8', label: 'Seepia', isDark: false },
-  light: { background: '#FFFFFF', label: 'Vaalea', isDark: false },
+  oled: { background: '#000000', label: 'OLED Black', isDark: true },
+  dark: { background: '#14171F', label: 'Dark', isDark: true },
+  sepia: { background: '#E8DFC8', label: 'Sepia', isDark: false },
+  light: { background: '#FFFFFF', label: 'Light', isDark: false },
 };

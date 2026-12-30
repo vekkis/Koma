@@ -18,6 +18,7 @@ import {
   useReadLists,
 } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import {
   getAdjustedGridCardWidth,
@@ -28,6 +29,7 @@ import {
 type Segment = 'collections' | 'readlists';
 
 export default function CollectionsScreen() {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const client = useKomgaClient();
@@ -57,7 +59,7 @@ export default function CollectionsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, safeHorizontal]}>
-        <Text style={styles.heading}>Kokoelmat</Text>
+        <Text style={styles.heading}>{t('collections.heading')}</Text>
       </View>
 
       <View style={[styles.segmentWrap, safeHorizontal]}>
@@ -72,7 +74,7 @@ export default function CollectionsScreen() {
                 isCollections && styles.segmentTextActive,
               ]}
             >
-              Kokoelmat ({collections.length})
+              {t('collections.collectionsWithCount', { count: collections.length })}
             </Text>
           </Pressable>
           <Pressable
@@ -85,20 +87,26 @@ export default function CollectionsScreen() {
                 !isCollections && styles.segmentTextActive,
               ]}
             >
-              Lukulistat ({readLists.length})
+              {t('collections.readlistsWithCount', { count: readLists.length })}
             </Text>
           </Pressable>
         </View>
       </View>
 
       {activeQuery.isLoading ? (
-        <LoadingView label={isCollections ? 'Haetaan kokoelmia…' : 'Haetaan lukulistoja…'} />
+        <LoadingView
+          label={
+            isCollections
+              ? t('collections.loadingCollections')
+              : t('collections.loadingReadlists')
+          }
+        />
       ) : activeQuery.isError ? (
         <ErrorView
           message={
             activeQuery.error instanceof Error
               ? activeQuery.error.message
-              : 'Tietojen haku epäonnistui.'
+              : t('collections.error')
           }
           onRetry={() => void activeQuery.refetch()}
         />
@@ -106,8 +114,8 @@ export default function CollectionsScreen() {
         collections.length === 0 ? (
           <EmptyState
             icon="albums-outline"
-            title="Ei kokoelmia"
-            message="Komga-palvelimelta ei löytynyt kokoelmia."
+            title={t('collections.emptyCollectionsTitle')}
+            message={t('collections.emptyCollectionsMessage')}
           />
         ) : (
           <FlatList
@@ -147,7 +155,9 @@ export default function CollectionsScreen() {
                   {item.name}
                 </Text>
                 <Text style={styles.cardMeta}>
-                  {item.seriesIds.length} {item.seriesIds.length === 1 ? 'sarja' : 'sarjaa'}
+                  {item.seriesIds.length === 1
+                    ? t('common.seriesCountOne', { count: 1 })
+                    : t('common.seriesCountOther', { count: item.seriesIds.length })}
                 </Text>
               </Pressable>
             )}
@@ -156,8 +166,8 @@ export default function CollectionsScreen() {
       ) : readLists.length === 0 ? (
         <EmptyState
           icon="list-outline"
-          title="Ei lukulistoja"
-          message="Komga-palvelimelta ei löytynyt lukulistoja."
+          title={t('collections.emptyReadlistsTitle')}
+          message={t('collections.emptyReadlistsMessage')}
         />
       ) : (
         <FlatList
@@ -197,7 +207,9 @@ export default function CollectionsScreen() {
                 {item.name}
               </Text>
               <Text style={styles.cardMeta}>
-                {item.bookIds.length} {item.bookIds.length === 1 ? 'kirja' : 'kirjaa'}
+                {item.bookIds.length === 1
+                  ? t('common.booksCountOne', { count: 1 })
+                  : t('common.booksCountOther', { count: item.bookIds.length })}
               </Text>
             </Pressable>
           )}

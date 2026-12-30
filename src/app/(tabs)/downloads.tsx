@@ -22,6 +22,7 @@ import {
 import type { DownloadedBookRecord } from '@/downloads/types';
 import { useKomgaClient } from '@/hooks/useKomgaQueries';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
+import { useTranslation } from '@/i18n';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
@@ -33,6 +34,7 @@ interface SeriesGroup {
 }
 
 export default function DownloadsScreen() {
+  const { t, language } = useTranslation();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const client = useKomgaClient();
@@ -57,7 +59,7 @@ export default function DownloadsScreen() {
       if (!group) {
         group = {
           seriesId: rec.seriesId,
-          seriesTitle: rec.seriesTitle || 'Tuntematon sarja',
+          seriesTitle: rec.seriesTitle || t('downloads.unknownSeries'),
           items: [],
           totalBytes: 0,
         };
@@ -75,16 +77,16 @@ export default function DownloadsScreen() {
     }
 
     return { activeOrQueued: active, groups: sortedGroups };
-  }, [booksMap]);
+  }, [booksMap, t]);
 
   const confirmDeleteBook = (rec: DownloadedBookRecord) => {
     Alert.alert(
-      'Poista ladattu kirja',
-      `Haluatko poistaa kirjan "${rec.bookTitle}" laitteen muistista?`,
+      t('downloads.deleteBookTitle'),
+      t('downloads.deleteBookMessage', { title: rec.bookTitle }),
       [
-        { text: 'Peruuta', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Poista',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => void downloadManager.deleteBook(rec.bookId),
         },
@@ -94,12 +96,15 @@ export default function DownloadsScreen() {
 
   const confirmDeleteSeries = (group: SeriesGroup) => {
     Alert.alert(
-      'Poista sarjan lataukset',
-      `Haluatko poistaa kaikki ${group.items.length} ladattua kirjaa sarjasta "${group.seriesTitle}"?`,
+      t('downloads.deleteSeriesTitle'),
+      t('downloads.deleteSeriesMessage', {
+        count: group.items.length,
+        title: group.seriesTitle,
+      }),
       [
-        { text: 'Peruuta', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Poista',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => void downloadManager.deleteSeries(group.seriesId),
         },
@@ -109,12 +114,12 @@ export default function DownloadsScreen() {
 
   const confirmClearAll = () => {
     Alert.alert(
-      'Tyhjennä kaikki lataukset',
-      `Poistetaan kaikki ladatut kirjat (${formatBytes(totalBytes)}) laitteen muistista?`,
+      t('downloads.clearAllTitle'),
+      t('downloads.clearAllMessage', { size: formatBytes(totalBytes, language) }),
       [
-        { text: 'Peruuta', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Poista kaikki',
+          text: t('common.deleteAll'),
           style: 'destructive',
           onPress: () => void downloadManager.clearAllDownloads(),
         },
@@ -127,11 +132,11 @@ export default function DownloadsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={[styles.header, safeHorizontal]}>
-        <Text style={styles.heading}>Ladatut</Text>
+        <Text style={styles.heading}>{t('downloads.heading')}</Text>
         {hasAny ? (
           <Pressable style={styles.clearBtn} onPress={confirmClearAll}>
             <Ionicons name="trash-outline" size={16} color={colors.danger} />
-            <Text style={styles.clearText}>Tyhjennä</Text>
+            <Text style={styles.clearText}>{t('downloads.clear')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -148,8 +153,15 @@ export default function DownloadsScreen() {
         >
           <Ionicons name="phone-portrait-outline" size={18} color={colors.success} />
           <Text style={styles.summaryText}>
-            {completedCount} {completedCount === 1 ? 'kirja' : 'kirjaa'} laitteella •{' '}
-            {formatBytes(totalBytes)}
+            {completedCount === 1
+              ? t('downloads.summaryOne', {
+                  count: completedCount,
+                  size: formatBytes(totalBytes, language),
+                })
+              : t('downloads.summaryOther', {
+                  count: completedCount,
+                  size: formatBytes(totalBytes, language),
+                })}
           </Text>
         </View>
       ) : null}
@@ -157,8 +169,8 @@ export default function DownloadsScreen() {
       {!hasAny ? (
         <EmptyState
           icon="cloud-download-outline"
-          title="Ei ladattuja kirjoja"
-          message="Lataa sarjakuvia tai mangoja sarjan tai lukulistan näkymästä lukeaksesi täysin ilman verkkoyhteyttä."
+          title={t('downloads.emptyTitle')}
+          message={t('downloads.emptyMessage')}
         />
       ) : (
         <ScrollView
@@ -174,7 +186,7 @@ export default function DownloadsScreen() {
             <View style={styles.section}>
               <View style={styles.groupHeader}>
                 <Text style={styles.sectionTitle}>
-                  Latausjono ({activeOrQueued.length})
+                  {t('downloads.queueHeader', { count: activeOrQueued.length })}
                 </Text>
                 {activeOrQueued.some((r) => r.status === 'error') ? (
                   <Pressable
@@ -182,7 +194,7 @@ export default function DownloadsScreen() {
                     onPress={() => void downloadManager.retryAllFailed()}
                   >
                     <Ionicons name="refresh" size={14} color={colors.primaryLight} />
-                    <Text style={styles.retryAllText}>Jatka kaikkia</Text>
+                    <Text style={styles.retryAllText}>{t('downloads.retryAll')}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -194,7 +206,10 @@ export default function DownloadsScreen() {
                 const isErr = rec.status === 'error';
                 const savedPrefix =
                   isErr && rec.downloadedPages > 0 && rec.pagesCount > 0
-                    ? `${rec.downloadedPages} / ${rec.pagesCount} sivua tallennettu • `
+                    ? t('downloads.savedPagesPrefix', {
+                        downloaded: rec.downloadedPages,
+                        total: rec.pagesCount,
+                      })
                     : '';
                 return (
                   <View key={rec.bookId} style={styles.rowCard}>
@@ -212,10 +227,14 @@ export default function DownloadsScreen() {
                         ]}
                       >
                         {isErr
-                          ? `${savedPrefix}${rec.errorMessage || 'Lataus epäonnistui'}`
+                          ? `${savedPrefix}${rec.errorMessage || t('downloads.failedFallback')}`
                           : rec.status === 'queued'
-                            ? 'Jonossa…'
-                            : `${rec.downloadedPages} / ${rec.pagesCount} sivua • ${pct}%`}
+                            ? t('downloads.queued')
+                            : t('downloads.progressPages', {
+                                downloaded: rec.downloadedPages,
+                                total: rec.pagesCount,
+                                percent: pct,
+                              })}
                       </Text>
                       {!isErr && rec.pagesCount > 0 ? (
                         <View style={styles.progressTrack}>
@@ -266,7 +285,7 @@ export default function DownloadsScreen() {
                     {group.seriesTitle}
                   </Text>
                   <Text style={styles.groupMeta}>
-                    {group.items.length} • {formatBytes(group.totalBytes)}
+                    {group.items.length} • {formatBytes(group.totalBytes, language)}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -281,6 +300,10 @@ export default function DownloadsScreen() {
                 const progress = rec.bookSnapshot.readProgress;
                 const page = progress?.page ?? 0;
                 const completed = Boolean(progress?.completed);
+                const pagesText =
+                  rec.pagesCount === 1
+                    ? t('common.pagesCountOne', { count: 1 })
+                    : t('common.pagesCountOther', { count: rec.pagesCount });
                 return (
                   <Pressable
                     key={rec.bookId}
@@ -296,11 +319,11 @@ export default function DownloadsScreen() {
                         {rec.bookTitle}
                       </Text>
                       <Text style={styles.rowMeta}>
-                        {rec.pagesCount} sivua • {formatBytes(rec.sizeBytes)}
+                        {pagesText} • {formatBytes(rec.sizeBytes, language)}
                         {completed
-                          ? ' • Luettu'
+                          ? ` • ${t('common.read')}`
                           : page > 0
-                            ? ` • s. ${page}`
+                            ? ` • ${t('common.pageShort', { page })}`
                             : ''}
                       </Text>
                     </View>
