@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuthStore } from '@/auth/authStore';
 import { isInsecureHttpUrl, normalizeServerUrl } from '@/auth/credentials';
+import { AppLogo } from '@/components/AppLogo';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getHorizontalSafePadding } from '@/theme/safeArea';
 
@@ -136,9 +137,7 @@ export default function LoginScreen() {
       >
         <View style={styles.card}>
           <View style={styles.brand}>
-            <View style={styles.logoMark}>
-              <Ionicons name="book" size={28} color={colors.textOnPrimary} />
-            </View>
+            <AppLogo size={52} borderRadius={14} />
             <View>
               <Text style={styles.brandName}>sivu</Text>
               <Text style={styles.brandSub}>Komga-sarjakuva- ja mangalukija</Text>
@@ -337,14 +336,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     marginBottom: 4,
-  },
-  logoMark: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   brandName: {
     color: colors.text,

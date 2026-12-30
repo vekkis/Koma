@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppLogo } from '@/components/AppLogo';
 import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { colors } from '@/theme/colors';
 import { getBottomInsetPadding, getTabBarMetrics } from '@/theme/safeArea';
@@ -91,9 +92,7 @@ function TabletNavRail() {
         },
       ]}
     >
-      <View style={styles.railLogo}>
-        <Ionicons name="book" size={20} color={colors.textOnPrimary} />
-      </View>
+      <AppLogo size={42} borderRadius={12} />
 
       <View style={styles.railItems}>
         {NAV_ITEMS.map((item) => {
@@ -251,14 +250,6 @@ const styles = StyleSheet.create({
     borderRightColor: colors.border,
     alignItems: 'center',
     gap: 20,
-  },
-  railLogo: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   railItems: {
     flex: 1,

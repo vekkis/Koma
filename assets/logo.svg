@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E1B4B" />
+      <stop offset="100%" stop-color="#0D0F14" />
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="sTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C7D2FE" />
+      <stop offset="50%" stop-color="#818CF8" />
+      <stop offset="100%" stop-color="#6366F1" />
+    </linearGradient>
+    <linearGradient id="sBot" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#A5B4FC" />
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" fill="url(#bg)" />
+  <rect width="120" height="120" fill="url(#glow)" />
+  <!-- Upper ribbon leaf forming top of 's' -->
+  <path
+    d="M84 36 C78 27 65 24 52 26 C38 28 31 37 33 47 C35 56 44 60 58 62 C47 57 44 51 46 45 C48 39 58 37 70 39 C77 40 82 39 84 36 Z"
+    fill="url(#sTop)"
+  />
+  <!-- Lower ribbon leaf forming bottom of 's' -->
+  <path
+    d="M36 84 C42 93 55 96 68 94 C82 92 89 83 87 73 C85 64 76 60 62 58 C73 63 76 69 74 75 C72 81 62 83 50 81 C43 80 38 81 36 84 Z"
+    fill="url(#sBot)"
+  />
+  <!-- Center page spine fold accent -->
+  <path
+    d="M45 55 C54 57 66 63 75 65 C69 57 59 53 45 55 Z"
+    fill="#4F46E5"
+    opacity="0.85"
+  />
+</svg>
